@@ -66,11 +66,11 @@ $PY training/04_samples.py $D/cache public/samples
 Lesson recorded: the dataset card lists classes in a different order from the parquet ClassLabel metadata; the scripts read the metadata. The ONNX check in `05_calibrate.py` compares aggregate accuracy, not per-image logits.
 
 ## Tests
-`node tests/sw.test.mjs` (service-worker install atomicity, previous-cache retention) and `node tests/smoke.mjs <url>` (Playwright with a fake camera device: all 20 samples; diaper and toothbrush never get ordinary-dry advice; scoring hidden for samples and abstentions; one log per result; stale advice cleared on failure; offline reload after verified caching; safety strip on every result and forced abstention; Live mode with a fake camera stream; 360 px layout; failed first install -> Retry -> offline reload).
+`node tests/sw.test.mjs` (service-worker install atomicity, previous-cache retention) and `node tests/smoke.mjs <url>` (Playwright with a fake camera device: all 20 samples; diaper and toothbrush never get ordinary-dry advice; scoring hidden for samples and abstentions; one log per result; stale advice cleared on failure; offline reload after verified caching; safety strip on every result and forced abstention; Live mode with a fake camera stream; 360 px layout; failed first install -> Retry -> offline reload; model + runtime fetched exactly once on a first visit; on a Pixel-7-sized screen the sample photos are visible without scrolling and a tap made before the model is ready is answered once it loads; camera permission blocked gives plain-language guidance).
 The independent review that drove these fixes is in `docs/REVIEW.md`.
 
 ## Architecture
-Static site only: `index.html` + `app.js` -> ONNX Runtime Web (vendored, single-threaded WASM, no COOP/COEP needed) -> `model/kachrasort.onnx`; `sw.js` caches everything for offline use.
+Static site only: `index.html` + `app.js` -> ONNX Runtime Web (vendored, single-threaded WASM) -> `model/kachrasort.onnx`. On the first visit the page downloads the model and the WASM runtime **once** (about 19 MB over the wire, with a progress bar) into its own cache (`kachrasort-big-*`); `sw.js` precaches only the small app shell and samples and serves the big files from the page's cache when offline. (Earlier versions downloaded them twice, once for the page and once for the service worker.) COOP/COEP headers are set in `vercel.json`. Sample taps made while the model is still downloading are queued and answered when it is ready.
 Camera frames and uploads never leave the browser; there is no backend.
 
 ## Third-party
