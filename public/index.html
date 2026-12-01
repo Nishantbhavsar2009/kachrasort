@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KachraSort - which bin does this go in?</title>
+<meta name="description" content="Point your phone at a waste item and see which bin it goes in under India's Solid Waste Management Rules 2016. Runs fully in your browser, works offline.">
+<meta name="theme-color" content="#0f2b1d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1f8f4e"/><path d="M20 24h24l-2 24a3 3 0 0 1-3 3H25a3 3 0 0 1-3-3zM18 20h28M27 20v-3h10v3" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><h1>KachraSort</h1><p class="sub">Which bin does this go in?</p></div></div>
+  <span id="net" class="pill" title="Everything runs on this device">on-device</span>
+</header>
+
+<nav role="tablist" aria-label="Sections">
+  <button role="tab" aria-selected="true" data-tab="scan">Scan</button>
+  <button role="tab" aria-selected="false" data-tab="score">My score</button>
+  <button role="tab" aria-selected="false" data-tab="model">Model card</button>
+  <button role="tab" aria-selected="false" data-tab="about">Rules &amp; about</button>
+</nav>
+
+<main>
+<section id="tab-scan" class="tab">
+  <div class="status" id="status" role="status">Loading the model (about 17 MB, cached for offline use)...</div>
+  <div class="stage">
+    <video id="video" playsinline muted hidden></video>
+    <canvas id="preview" width="224" height="224" aria-label="Image being classified"></canvas>
+    <div class="placeholder" id="placeholder">Pick a sample image, upload a photo, or start the camera.</div>
+  </div>
+  <div class="actions">
+    <button id="btn-cam" class="primary">Start camera</button>
+    <button id="btn-snap" disabled>Classify frame</button>
+    <label class="btn" for="file">Upload photo</label>
+    <input type="file" id="file" accept="image/*" hidden>
+  </div>
+  <label class="live"><input type="checkbox" id="live"> Live mode (re-classify about twice a second)</label>
+
+  <div id="result" class="result" hidden aria-live="polite">
+    <div id="bincard" class="bincard">
+      <div class="binname" id="binname"></div>
+      <div class="binsub" id="binsub"></div>
+    </div>
+    <div class="detail">
+      <h2 id="itemname"></h2>
+      <p id="conf" class="muted"></p>
+      <p id="tip"></p>
+      <p class="harm"><strong>If it is mis-sorted:</strong> <span id="harm"></span></p>
+      <div id="ask" class="ask">
+        <span>Where were you about to put it?</span>
+        <div class="askbtns"><button data-s="wet">Wet</button><button data-s="dry">Dry</button><button data-s="hazardous">Hazardous</button></div>
+      </div>
+      <p id="logged" class="muted" hidden></p>
+    </div>
+  </div>
+
+  <h3>Sample images (from the held-out test split)</h3>
+  <p class="muted small">No camera? Tap a sample. These photos were never used to train the model.</p>
+  <div id="samples" class="samples"></div>
+</section>
+
+<section id="tab-score" class="tab" hidden>
+  <h2>Household segregation score</h2>
+  <p class="muted">Stored only on this device (localStorage). Each time you tell KachraSort where you were about to put an item, it checks that against the SWM Rules stream.</p>
+  <div class="kpis">
+    <div class="kpi"><b id="k-score">-</b><span>items you would have sorted right</span></div>
+    <div class="kpi"><b id="k-prev">0</b><span>mis-sorts prevented</span></div>
+    <div class="kpi"><b id="k-n">0</b><span>items logged</span></div>
+    <div class="kpi"><b id="k-streak">0</b><span>right-first-time streak</span></div>
+  </div>
+  <h3>Recent items</h3><ul id="history" class="history"></ul>
+  <button id="btn-clear">Clear my data</button>
+</section>
+
+<section id="tab-model" class="tab" hidden>
+  <h2>Model card: honest numbers</h2>
+  <div id="card">Loading...</div>
+</section>
+
+<section id="tab-about" class="tab" hidden>
+  <h2>How KachraSort maps items to bins</h2>
+  <div id="rules"></div>
+  <h3>Limits you should know about</h3>
+  <ul>
+    <li>The rules are the national Solid Waste Management Rules, 2016, <strong>simplified</strong>. Cities differ on colours, pickup days and what the kabadiwala takes. Follow your municipality.</li>
+    <li>The model was trained on photos of single items, mostly on plain backgrounds. Expect lower accuracy on cluttered, dark or partly hidden items. When it is unsure it says so instead of guessing.</li>
+    <li>It cannot recognise sanitary waste, medicines, e-waste other than batteries, or multi-layer packaging.</li>
+    <li id="notcov"></li>
+    <li>Nothing is uploaded. The camera frames and photos stay in your browser. There is no server and no account.</li>
+  </ul>
+  <p class="muted small">Dataset: omasteam/waste-garbage-management-dataset on Hugging Face (MIT licence). Inference: ONNX Runtime Web (MIT). Built with Claude Code and Codex; the team reviewed, directed and tested all code.</p>
+</section>
+</main>
+
+<script src="vendor/ort/ort.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

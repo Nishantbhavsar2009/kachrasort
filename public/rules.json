@@ -1,0 +1,22 @@
+{
+  "source": "Solid Waste Management Rules, 2016 (MoEFCC, India), rule 4(1)(a): segregate into biodegradable, non-biodegradable and domestic hazardous waste. Bin colours follow the common Swachh Bharat green/blue convention; the colour and collection schedule for the third stream vary by city. SIMPLIFIED: always follow your own municipality's instructions.",
+  "streams": {
+    "wet":       { "name": "Wet waste",              "colour": "#1f8f4e", "bin": "Green bin",            "rule": "Biodegradable: food scraps, peels, garden waste. Compost it or give it to the wet-waste collector." },
+    "dry":       { "name": "Dry waste",              "colour": "#1c6fd1", "bin": "Blue bin",             "rule": "Non-biodegradable and recyclable: paper, plastic, metal, glass, textiles. Keep it clean and dry for the kabadiwala / dry-waste collector." },
+    "hazardous": { "name": "Domestic hazardous / e-waste", "colour": "#c62828", "bin": "Separate red/black bag or collection point", "rule": "Never in the wet or dry bin. Hand over to a designated collection point, authorised e-waste or battery collector, or ask your ward office." },
+    "reject":    { "name": "Dry - non-recyclable (reject)", "colour": "#546e7a", "bin": "Blue bin, reject bag", "rule": "Dirty or mixed non-recyclable items go with dry waste as 'reject' for the processing facility, not with wet waste." }
+  },
+  "classes": {
+    "biological": { "label": "Food / organic waste", "stream": "wet", "tip": "Drain loose liquid, drop it in the green bin or a home compost pot. No plastic bags inside.", "harm": "In the dry bin it soaks paper and cardboard so they can no longer be recycled, and it rots into smelly leachate. In a landfill it makes methane." },
+    "paper":      { "label": "Paper", "stream": "dry", "tip": "Keep it dry. Flatten and stack it for the kabadiwala.", "harm": "Wet with food waste, paper loses its recycling value and ends up in the landfill." },
+    "cardboard":  { "label": "Cardboard", "stream": "dry", "tip": "Flatten boxes, remove tape and food residue.", "harm": "Greasy or wet cardboard is rejected by recyclers." },
+    "plastic":    { "label": "Plastic", "stream": "dry", "tip": "Empty and rinse, then keep it dry. Check the resin code if you can.", "harm": "Plastic in the wet bin contaminates compost and stays in soil for centuries." },
+    "metal":      { "label": "Metal", "stream": "dry", "tip": "Rinse tins and cans. Flatten if possible. Metal has good resale value.", "harm": "Sharp metal in mixed waste injures sanitation workers." },
+    "glass":      { "label": "Glass", "stream": "dry", "tip": "Hand over whole bottles to the kabadiwala. Wrap broken glass in paper and label it 'glass'.", "harm": "Loose broken glass in mixed bags cuts waste pickers and sanitation workers." },
+    "clothes":    { "label": "Clothes / textiles", "stream": "dry", "tip": "Reuse or donate wearable clothes first. Worn-out textiles go with dry waste.", "harm": "Damp textiles in the wet bin clog composting and still cannot be reused." },
+    "shoes":      { "label": "Shoes / footwear", "stream": "dry", "tip": "Donate pairs that are still wearable. Otherwise dry waste.", "harm": "Mixed into wet waste it is a contaminant that composting plants must hand-pick out." },
+    "battery":    { "label": "Battery", "stream": "hazardous", "tip": "Do not bin it. Tape the terminals of lithium cells and hand it to a battery / e-waste collection point.", "harm": "Cells crushed in garbage trucks start fires and leak heavy metals (see also the Battery Waste Management Rules, 2022)." },
+    "trash":      { "label": "Mixed / non-recyclable trash", "stream": "reject", "tip": "Dry it and bag it with the dry waste as reject.", "harm": "If it is mixed into wet waste it spoils the whole compost batch." }
+  },
+  "not_covered": "Sanitary waste (diapers, pads) is a separate domestic-hazardous item under the 2016 Rules: wrap it in paper and mark it red. The model was NOT trained on it and cannot recognise it."
+}

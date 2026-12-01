@@ -1,0 +1,217 @@
+{
+ "model": "MobileNetV3-Large (torchvision, ImageNet-pretrained V2 weights) fine-tuned end-to-end, 224x224 input",
+ "dataset": "omasteam/waste-garbage-management-dataset (MIT) - 10 classes",
+ "classes": [
+  "battery",
+  "biological",
+  "cardboard",
+  "clothes",
+  "glass",
+  "metal",
+  "paper",
+  "plastic",
+  "shoes",
+  "trash"
+ ],
+ "n_train": 13679,
+ "n_val": 3023,
+ "n_test": 3060,
+ "split": "near-duplicate groups (dHash hamming<=16 of 256) kept whole inside one split; stratified by class ~70/15/15; seed 42",
+ "test_accuracy": 0.9676470588235294,
+ "test_macro_f1": 0.9599535606413487,
+ "test_bin_accuracy_4_streams": 0.9852941176470589,
+ "test_selective": {
+  "threshold": 0.63,
+  "answered_fraction": 0.9800653594771241,
+  "accuracy_when_answered": 0.9796598866288763,
+  "rule": "smallest threshold with >=98% accuracy on answered VALIDATION images"
+ },
+ "temperature": 0.538284420967102,
+ "per_class": {
+  "battery": {
+   "precision": 0.9893048128342246,
+   "recall": 0.9635416666666666,
+   "f1-score": 0.9762532981530343,
+   "support": 192
+  },
+  "biological": {
+   "precision": 0.9791666666666666,
+   "recall": 0.9641025641025641,
+   "f1-score": 0.9715762273901809,
+   "support": 195
+  },
+  "cardboard": {
+   "precision": 0.9746031746031746,
+   "recall": 0.9654088050314465,
+   "f1-score": 0.9699842022116903,
+   "support": 318
+  },
+  "clothes": {
+   "precision": 0.9912718204488778,
+   "recall": 0.9949937421777222,
+   "f1-score": 0.9931292941911305,
+   "support": 799
+  },
+  "glass": {
+   "precision": 0.8737373737373737,
+   "recall": 0.9664804469273743,
+   "f1-score": 0.9177718832891246,
+   "support": 179
+  },
+  "metal": {
+   "precision": 0.9512195121951219,
+   "recall": 0.9512195121951219,
+   "f1-score": 0.9512195121951219,
+   "support": 205
+  },
+  "paper": {
+   "precision": 0.9625850340136054,
+   "recall": 0.956081081081081,
+   "f1-score": 0.9593220338983051,
+   "support": 296
+  },
+  "plastic": {
+   "precision": 0.9697885196374623,
+   "recall": 0.9413489736070382,
+   "f1-score": 0.9553571428571429,
+   "support": 341
+  },
+  "shoes": {
+   "precision": 0.9852507374631269,
+   "recall": 0.9737609329446064,
+   "f1-score": 0.9794721407624634,
+   "support": 343
+  },
+  "trash": {
+   "precision": 0.9137055837563451,
+   "recall": 0.9375,
+   "f1-score": 0.9254498714652957,
+   "support": 192
+  }
+ },
+ "confusion_matrix": [
+  [
+   185,
+   1,
+   0,
+   0,
+   1,
+   1,
+   1,
+   2,
+   1,
+   0
+  ],
+  [
+   0,
+   188,
+   1,
+   0,
+   1,
+   0,
+   2,
+   0,
+   0,
+   3
+  ],
+  [
+   2,
+   1,
+   307,
+   0,
+   1,
+   1,
+   4,
+   1,
+   0,
+   1
+  ],
+  [
+   0,
+   0,
+   1,
+   795,
+   0,
+   0,
+   0,
+   0,
+   3,
+   0
+  ],
+  [
+   0,
+   0,
+   0,
+   0,
+   173,
+   2,
+   0,
+   4,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0,
+   0,
+   5,
+   195,
+   2,
+   1,
+   0,
+   2
+  ],
+  [
+   0,
+   0,
+   2,
+   0,
+   1,
+   2,
+   283,
+   1,
+   0,
+   7
+  ],
+  [
+   0,
+   0,
+   1,
+   0,
+   13,
+   3,
+   0,
+   321,
+   0,
+   3
+  ],
+  [
+   0,
+   2,
+   0,
+   5,
+   1,
+   0,
+   0,
+   0,
+   334,
+   1
+  ],
+  [
+   0,
+   0,
+   3,
+   2,
+   2,
+   1,
+   2,
+   1,
+   1,
+   180
+  ]
+ ],
+ "epochs_head": 1,
+ "epochs_finetune": 6,
+ "onnx_parity_test_accuracy": 0.9676470588235294
+}
