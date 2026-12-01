@@ -33,8 +33,9 @@ const BIG_FILES = { "model/kachrasort.onnx": 16849368, "vendor/ort/ort-wasm-simd
 const got = {};
 function showProgress() {
   const tot = Object.values(BIG_FILES).reduce((a, b) => a + b, 0), have = Object.values(got).reduce((a, b) => a + b, 0), pct = Math.min(99, Math.round((100 * have) / tot));
-  setStatus(`Downloading the on-device AI model: ${pct}% (first visit only; about 19 MB of data, then it works offline). You can tap a sample now.`);
-  $("bar").value = pct; $("bar").hidden = false;
+  // Own line, so it never overwrites status messages (queued tap, camera errors, results).
+  $("dl").textContent = `Downloading the on-device AI model: ${pct}% (first visit only, about 19 MB; then it works offline). You can tap a sample now.`;
+  $("bar").value = pct; $("bar").hidden = false; $("dl").hidden = false;
 }
 async function bigAsset(path) {
   const url = new URL(path, location.href).href;
@@ -69,13 +70,13 @@ async function loadModelOnce() {
     const u = (f) => new URL("vendor/ort/" + f, location.href).href;
     ort.env.wasm.wasmPaths = { mjs: u("ort-wasm-simd-threaded.mjs"), wasm: u("ort-wasm-simd-threaded.wasm") }; ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = wasm;
     session = await ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ["wasm"] });
-    $("bar").hidden = true;
-    setStatus("Model ready (inference works). Everything runs on this device; no image leaves your browser.");
+    $("bar").hidden = true; $("dl").hidden = true;
+    if (!pending) setStatus("Model ready (inference works). Everything runs on this device; no image leaves your browser.");
     $("btn-snap").disabled = !stream;
     if (stream) setStatus("Model ready. Point the camera at one item and tap Classify frame.");
     if ("caches" in window) caches.keys().then((ks) => ks.filter((k) => k.startsWith("kachrasort-big-") && k !== BIG).forEach((k) => caches.delete(k))).catch(() => {});
     if (pending) { const n = pending; pending = null; classify(n); }
-  } catch (e) { console.error(e); $("bar").hidden = true; setStatus("Could not load the model (" + e.message + "). Check your connection, then tap Retry.", true); $("btn-model-retry").hidden = false; }
+  } catch (e) { console.error(e); $("bar").hidden = true; $("dl").hidden = true; setStatus("Could not load the model (" + e.message + "). Check your connection, then tap Retry.", true); $("btn-model-retry").hidden = false; }
 }
 
 // ---------- state helpers ----------

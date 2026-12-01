@@ -33,7 +33,8 @@
 
 <main>
 <section id="tab-scan" role="tabpanel" aria-labelledby="t-scan" class="tab">
-  <div class="status" id="status" role="status">Starting... (first visit downloads the on-device model, about 19 MB)</div>
+  <div class="status" id="status" role="status">Starting... You can tap a sample photo below at any time.</div>
+  <p id="dl" class="muted small dl" hidden></p>
   <progress id="bar" max="100" value="0" aria-label="Model download progress" hidden></progress>
   <button id="btn-model-retry" type="button" hidden>Retry download</button>
   <div class="actions">

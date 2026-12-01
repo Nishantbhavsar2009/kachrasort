@@ -1,4 +1,4 @@
-const V = "kachrasort-v9";
+const V = "kachrasort-v10";
 // The two big files (model/kachrasort.onnx, vendor/ort/ort-wasm-simd-threaded.wasm) are NOT precached here: the page
 // downloads them once, with a progress bar, into its own "kachrasort-big-*" cache, which this worker keeps and serves.
 const CORE = ["./", "index.html", "style.css", "app.js", "rules.json", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "model/model_card.json", "model/external_check.json", "samples/index.json"];
