@@ -1,15 +1,21 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225], SIZE = 224;
-let session = null, card = null, rules = null, busy = false, stream = null, liveTimer = null, last = null;
+const OFFLINE_ASSETS = ["index.html", "app.js", "style.css", "rules.json", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "vendor/ort/ort-wasm-simd-threaded.wasm", "model/kachrasort.onnx", "model/model_card.json", "samples/index.json"];
+let session = null, card = null, rules = null, busy = false, pending = null, stream = null, liveTimer = null, cur = null, seq = 0, swReg = null;
+const work = document.createElement("canvas"); work.width = work.height = SIZE;
 
 // ---------- tabs ----------
-document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-selected", x === b));
-  document.querySelectorAll(".tab").forEach((t) => (t.hidden = t.id !== "tab-" + b.dataset.tab));
-  if (b.dataset.tab === "score") renderScore();
-}));
-
+function showTab(name) {
+  document.querySelectorAll("nav button").forEach((x) => { const on = x.dataset.tab === name; x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; });
+  document.querySelectorAll(".tab").forEach((t) => (t.hidden = t.id !== "tab-" + name));
+  if (name !== "scan") stopLive();
+  if (name === "score") renderScore();
+}
+document.querySelectorAll("nav button").forEach((b, i, all) => {
+  b.addEventListener("click", () => showTab(b.dataset.tab));
+  b.addEventListener("keydown", (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = all[(i + d + all.length) % all.length]; n.focus(); showTab(n.dataset.tab); } });
+});
 function setStatus(msg, err) { const s = $("status"); s.textContent = msg; s.classList.toggle("err", !!err); }
 function el(tag, props = {}, kids = []) {
   const e = document.createElement(tag);
@@ -24,13 +30,17 @@ async function boot() {
     renderRules(); renderCard(); renderSamples();
     const u = (f) => new URL("vendor/ort/" + f, location.href).href;
     ort.env.wasm.wasmPaths = { mjs: u("ort-wasm-simd-threaded.mjs"), wasm: u("ort-wasm-simd-threaded.wasm") }; ort.env.wasm.numThreads = 1;
-    // no-store + ArrayBuffer: avoids Chromium incognito in-memory HTTP cache write failures on the 17 MB file (the service worker handles offline caching)
+    // ArrayBuffer + no-store: avoids Chromium incognito in-memory HTTP cache write failures on the 17 MB file (the service worker handles offline caching)
     const buf = await (await fetch("model/kachrasort.onnx", { cache: "no-store" })).arrayBuffer();
     session = await ort.InferenceSession.create(new Uint8Array(buf), { executionProviders: ["wasm"] });
-    setStatus("Model ready. Everything runs on this device; no image leaves your browser.");
+    setStatus("Model ready (inference works). Everything runs on this device; no image leaves your browser.");
     $("btn-snap").disabled = !stream;
   } catch (e) { console.error(e); setStatus("Could not load the model: " + e.message, true); }
 }
+
+// ---------- state helpers ----------
+function clearResult() { cur = null; $("result").hidden = true; $("logged").hidden = true; $("ask").hidden = true; }
+function showBusy() { clearResult(); setStatus("Classifying..."); }
 
 // ---------- inference ----------
 function toTensor(canvas) {
@@ -38,115 +48,128 @@ function toTensor(canvas) {
   for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) f[c * n + i] = (d[i * 4 + c] / 255 - MEAN[c]) / STD[c];
   return new ort.Tensor("float32", f, [1, 3, SIZE, SIZE]);
 }
-function drawSquare(src, w, h) {
-  const cv = $("preview"), ctx = cv.getContext("2d"), s = Math.min(w, h);
-  ctx.drawImage(src, (w - s) / 2, (h - s) / 2, s, s, 0, 0, SIZE, SIZE); return cv;
-}
 function softmax(l, T) { const m = Math.max(...l), e = Array.from(l, (x) => Math.exp((x - m) / T)), s = e.reduce((a, b) => a + b, 0); return e.map((x) => x / s); }
-async function classify(src, w, h) {
-  if (!session || busy) return null; busy = true;
+// input = { src, w, h, isVideo, isSample }. Latest input wins if one arrives while another is running.
+async function classify(input) {
+  if (!session) { setStatus("The model is not ready yet.", true); return; }
+  if (busy) { pending = input; return; }
+  busy = true; const id = ++seq;
   try {
-    const cv = drawSquare(src, w, h); $("placeholder").hidden = true;
-    const out = await session.run({ input: toTensor(cv) });
+    if (!input.isVideo) showBusy();
+    const s = Math.min(input.w, input.h);
+    work.getContext("2d").drawImage(input.src, (input.w - s) / 2, (input.h - s) / 2, s, s, 0, 0, SIZE, SIZE);
+    if (!input.isVideo) { const pv = $("preview"); pv.getContext("2d").drawImage(work, 0, 0); pv.hidden = false; $("video").hidden = true; $("placeholder").hidden = true; }
+    const out = await session.run({ input: toTensor(work) });
     const p = softmax(out.logits.data, card.temperature);
     const order = p.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]);
-    last = { cls: card.classes[order[0][1]], conf: order[0][0], second: card.classes[order[1][1]], conf2: order[1][0] };
-    showResult(last); return last;
-  } catch (e) { console.error(e); setStatus("Inference failed: " + e.message, true); return null; } finally { busy = false; }
+    cur = { id, cls: card.classes[order[0][1]], conf: order[0][0], second: card.classes[order[1][1]], conf2: order[1][0], isSample: !!input.isSample, logged: false };
+    showResult(cur); setStatus("Done.");
+  } catch (e) { console.error(e); clearResult(); setStatus("Could not classify this image: " + e.message + ". No advice is shown.", true); }
+  finally { busy = false; if (pending) { const n = pending; pending = null; classify(n); } }
 }
 
 // ---------- result ----------
+function setText(id, t) { $(id).textContent = t; }
 function showResult(r) {
   $("result").hidden = false;
-  const unsure = r.conf < card.test_selective.threshold;
-  const info = rules.classes[r.cls], st = rules.streams[info.stream];
-  const bc = $("bincard");
+  const unsure = r.conf < card.test_selective.threshold, info = rules.classes[r.cls], bc = $("bincard");
+  r.answered = false;
   if (unsure) {
-    bc.style.background = "#455a64"; $("binname").textContent = "Not sure"; $("binsub").textContent = "Try a closer shot, plain background, one item";
-    $("itemname").textContent = "Best guess: " + info.label + "?";
-    $("conf").textContent = `Confidence ${(r.conf * 100).toFixed(0)}% is below the ${(card.test_selective.threshold * 100).toFixed(0)}% bar, so KachraSort will not tell you a bin. Runner-up: ${rules.classes[r.second].label} (${(r.conf2 * 100).toFixed(0)}%).`;
-    $("tip").textContent = ""; $("harm").textContent = "When in doubt, ask your ward waste collector. Do not put it in the wet bin."; $("ask").hidden = true; $("logged").hidden = true; return;
+    bc.style.background = "#455a64"; setText("binname", "Not sure"); setText("binsub", "No stream suggested");
+    setText("itemname", "Best guess: " + info.label + "?");
+    setText("conf", `Confidence ${(r.conf * 100).toFixed(0)}% is below the ${(card.test_selective.threshold * 100).toFixed(0)}% bar, so KachraSort will not suggest a stream. Runner-up: ${rules.classes[r.second].label} (${(r.conf2 * 100).toFixed(0)}%).`);
+    setText("tip", "Try a closer shot, one item, plain background. Items it does not know (sanitary, medicines, electronics) can end up here.\nWhen in doubt ask your local body or waste collector. Do not put it in the wet bin.");
+    setText("harm", rules.classes.trash.harm); $("ask").hidden = true; $("logged").hidden = true; return;
   }
-  bc.style.background = st.colour; $("binname").textContent = st.name; $("binsub").textContent = st.bin;
-  $("itemname").textContent = info.label; $("conf").textContent = `Confidence ${(r.conf * 100).toFixed(0)}% (temperature-calibrated)`;
-  $("tip").textContent = info.tip; $("harm").textContent = info.harm; $("ask").hidden = false; $("logged").hidden = true;
+  const st = rules.streams[info.stream]; r.answered = info.stream !== "check"; r.stream = info.stream;
+  bc.style.background = st.colour; setText("binname", st.name); setText("binsub", st.bin);
+  setText("itemname", info.label); setText("conf", `Model confidence ${(r.conf * 100).toFixed(0)}% (temperature-scaled; not a guarantee)`);
+  setText("tip", info.tip); setText("harm", info.harm);
+  $("logged").hidden = true;
+  const canLog = r.answered && !r.isSample;
+  $("ask").hidden = !canLog;
+  if (r.isSample) { $("logged").hidden = false; setText("logged", "Sample image: shown for demonstration, not counted in your practice log."); }
 }
 document.querySelectorAll(".askbtns button").forEach((b) => b.addEventListener("click", () => {
-  if (!last) return;
-  const info = rules.classes[last.cls], right = streamKey(info.stream) === b.dataset.s;
-  const h = loadLog(); h.push({ t: Date.now(), item: info.label, mine: b.dataset.s, correct: info.stream, ok: right }); saveLog(h);
-  const lg = $("logged"); lg.hidden = false; $("ask").hidden = true;
-  lg.textContent = right ? "Logged: you had it right." : `Logged: you were about to use the ${b.dataset.s} bin. That would have been a mis-sort. Prevented.`;
+  const r = cur;
+  if (!r || !r.answered || r.isSample || r.logged) return;      // guards: abstained, sample, already logged
+  r.logged = true; $("ask").hidden = true; stopLive();
+  const info = rules.classes[r.cls], mine = b.dataset.s;
+  const entry = { t: Date.now(), item: info.label, mine, suggested: r.stream };
+  const lg = $("logged"); lg.hidden = false;
+  if (mine === "wrong") { entry.outcome = "disputed"; lg.textContent = "Logged: you told us the suggestion is wrong. Not counted in agreement."; }
+  else { entry.outcome = mine === r.stream ? "agree" : "differ"; lg.textContent = entry.outcome === "agree" ? "Logged: your choice agreed with the app's suggestion." : `Logged: your choice (${mine}) differed from the app's suggestion (${r.stream}). Check your local rules; this has not been verified by anyone.`; }
+  const h = loadLog(); h.push(entry); saveLog(h);
 }));
-const streamKey = (s) => (s === "reject" ? "dry" : s);   // reject goes with dry waste
 
 // ---------- input: camera / upload / samples ----------
+function stopLive() { clearInterval(liveTimer); liveTimer = null; $("live").checked = false; }
+function stopCam() { stopLive(); if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; $("video").hidden = true; $("btn-cam").textContent = "Start camera"; $("btn-snap").disabled = true; }
 $("btn-cam").addEventListener("click", async () => {
   if (stream) { stopCam(); return; }
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 960 } }, audio: false });
-    const v = $("video"); v.srcObject = stream; v.hidden = false; await v.play(); $("placeholder").hidden = true;
+    const v = $("video"); v.srcObject = stream; await v.play(); clearResult();
+    v.hidden = false; $("preview").hidden = true; $("placeholder").hidden = true;
     $("btn-cam").textContent = "Stop camera"; $("btn-snap").disabled = !session;
-  } catch (e) { setStatus("Camera not available (" + (e.name || "error") + "). Use Upload photo or a sample instead.", true); }
+  } catch (e) { stream = null; setStatus("Camera not available (" + (e.name || "error") + "). Use Upload photo or a sample instead.", true); }
 });
-function stopCam() {
-  clearInterval(liveTimer); liveTimer = null; $("live").checked = false;
-  if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null;
-  $("video").hidden = true; $("btn-cam").textContent = "Start camera"; $("btn-snap").disabled = true;
-}
-$("btn-snap").addEventListener("click", () => { const v = $("video"); if (v.videoWidth) classify(v, v.videoWidth, v.videoHeight); });
+const snap = () => { const v = $("video"); if (stream && v.videoWidth) { clearResult(); classify({ src: v, w: v.videoWidth, h: v.videoHeight, isVideo: true }); } };
+$("btn-snap").addEventListener("click", snap);
 $("live").addEventListener("change", (e) => {
-  clearInterval(liveTimer); liveTimer = null;
-  if (e.target.checked) { if (!stream) { e.target.checked = false; setStatus("Start the camera first.", true); return; }
-    liveTimer = setInterval(() => { const v = $("video"); if (v.videoWidth) classify(v, v.videoWidth, v.videoHeight); }, 500); }
+  stopLive.call(null); if (!e.target.checked) return;
+  if (!stream) { e.target.checked = false; setStatus("Start the camera first.", true); return; }
+  e.target.checked = true; liveTimer = setInterval(() => { const v = $("video"); if (stream && v.videoWidth && !busy) classify({ src: v, w: v.videoWidth, h: v.videoHeight, isVideo: true }); }, 500);
 });
+$("btn-up").addEventListener("click", () => $("file").click());
 $("file").addEventListener("change", async (e) => {
   const f = e.target.files[0]; if (!f) return;
   if (!f.type.startsWith("image/")) { setStatus("Please choose an image file.", true); return; }
   if (stream) stopCam();
   const url = URL.createObjectURL(f);
-  try { await classifyUrl(url); } finally { URL.revokeObjectURL(url); e.target.value = ""; }
+  try { await classifyUrl(url, false); } finally { URL.revokeObjectURL(url); e.target.value = ""; }
 });
-function classifyUrl(url) {
-  return new Promise((res) => { const im = new Image(); im.onload = async () => { $("video").hidden = true; await classify(im, im.naturalWidth, im.naturalHeight); res(); };
-    im.onerror = () => { setStatus("Could not read that image.", true); res(); }; im.src = url; });
+function classifyUrl(url, isSample) {
+  clearResult(); setStatus("Loading image...");
+  return new Promise((res) => { const im = new Image(); im.onload = async () => { await classify({ src: im, w: im.naturalWidth, h: im.naturalHeight, isSample }); res(); };
+    im.onerror = () => { clearResult(); setStatus("Could not read that image.", true); res(); }; im.src = url; });
 }
 async function renderSamples() {
   try {
     const list = await fetch("samples/index.json").then((r) => r.json()), box = $("samples");
     list.forEach((s) => {
       const b = el("button", { "aria-label": "Sample: " + s.cls }, [el("img", { src: "samples/" + s.file, alt: s.cls + " sample", loading: "lazy" }), el("span", { text: s.cls })]);
-      b.addEventListener("click", async () => { if (stream) stopCam(); await classifyUrl("samples/" + s.file); }); box.append(b);
+      b.addEventListener("click", async () => { if (stream) stopCam(); await classifyUrl("samples/" + s.file, true); }); box.append(b);
     });
   } catch (e) { console.warn("no samples", e); }
 }
 
-// ---------- score ----------
-const loadLog = () => { try { const v = JSON.parse(localStorage.getItem("kachrasort.log") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
-const saveLog = (h) => localStorage.setItem("kachrasort.log", JSON.stringify(h.slice(-200)));
+// ---------- practice log ----------
+const loadLog = () => { try { const v = JSON.parse(localStorage.getItem("kachrasort.log2") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
+const saveLog = (h) => { try { localStorage.setItem("kachrasort.log2", JSON.stringify(h.slice(-200))); } catch {} };
 function renderScore() {
-  const h = loadLog(), n = h.length, ok = h.filter((x) => x.ok).length; let streak = 0;
-  for (let i = n - 1; i >= 0 && h[i].ok; i--) streak++;
-  $("k-n").textContent = n; $("k-prev").textContent = n - ok; $("k-streak").textContent = streak; $("k-score").textContent = n ? Math.round((100 * ok) / n) + "%" : "-";
+  const h = loadLog(), judged = h.filter((x) => x.outcome === "agree" || x.outcome === "differ"), ok = judged.filter((x) => x.outcome === "agree").length; let streak = 0;
+  for (let i = judged.length - 1; i >= 0 && judged[i].outcome === "agree"; i--) streak++;
+  setText("k-n", h.length); setText("k-prev", judged.length - ok); setText("k-streak", streak); setText("k-score", judged.length ? Math.round((100 * ok) / judged.length) + "%" : "-");
   const ul = $("history"); ul.replaceChildren();
-  h.slice(-10).reverse().forEach((x) => ul.append(el("li", { text: `${x.ok ? "Right" : "Mis-sort prevented"}: ${x.item} (you: ${x.mine}, rule: ${x.correct})` })));
+  h.slice(-10).reverse().forEach((x) => ul.append(el("li", { text: `${x.item}: you chose ${x.mine}, app suggested ${x.suggested} (${x.outcome})` })));
 }
-$("btn-clear").addEventListener("click", () => { localStorage.removeItem("kachrasort.log"); renderScore(); });
+$("btn-clear").addEventListener("click", () => { try { localStorage.removeItem("kachrasort.log2"); } catch {} renderScore(); });
 
 // ---------- rules & model card ----------
 function renderRules() {
   const box = $("rules"); box.replaceChildren();
   Object.values(rules.streams).forEach((s) => box.append(el("div", { class: "rule", style: "border-color:" + s.colour }, [el("strong", { text: s.name + " - " + s.bin }), el("div", { text: s.rule })])));
-  box.append(el("p", { class: "muted small", text: rules.source }));
-  $("notcov").textContent = rules.not_covered;
+  box.append(el("p", { class: "muted small", text: rules.source })); setText("notcov", rules.not_covered);
 }
 function renderCard() {
   const c = card, box = $("card"), pct = (x) => (100 * x).toFixed(1) + "%"; box.replaceChildren();
   box.append(el("p", { text: c.model + ". Dataset: " + c.dataset + "." }));
-  box.append(el("p", { text: `Held-out TEST set (${c.n_test} images never used for training or model selection): top-1 accuracy ${pct(c.test_accuracy)}, macro-F1 ${pct(c.test_macro_f1)}, bin-level (wet / dry / hazardous / reject) accuracy ${pct(c.test_bin_accuracy_4_streams)}.` }));
+  box.append(el("p", { text: `Held-out TEST set (${c.n_test} images not used for training or model selection): top-1 accuracy ${pct(c.test_accuracy)}, macro-F1 ${pct(c.test_macro_f1)}.` }));
+  box.append(el("p", { text: `Dataset-group agreement ${pct(c.test_bin_accuracy_4_streams)}: how often the predicted class falls in the same coarse group (wet / dry / hazardous / reject) as the true class under OUR dataset-to-group mapping. This is not accuracy on the 2026 rule streams and says nothing about real-world disposal correctness.` }));
   const s = c.test_selective;
-  box.append(el("p", { text: `With the in-app "not sure" bar at ${(s.threshold * 100).toFixed(0)}% confidence (picked on the validation split), it answers ${pct(s.answered_fraction)} of test photos and is right on ${pct(s.accuracy_when_answered)} of those.` }));
-  box.append(el("p", { class: "muted small", text: `Split: ${c.split}. Train ${c.n_train} / val ${c.n_val} / test ${c.n_test}.` }));
+  box.append(el("p", { text: `"Not sure" bar: ${(s.threshold * 100).toFixed(0)}% confidence, picked on the validation split. On test it answers ${pct(s.answered_fraction)} of photos and is right on ${pct(s.accuracy_when_answered)} of those. Confidence does not reliably reject item types the model never saw.` }));
+  box.append(el("p", { class: "muted small", text: `Split: ${c.split}. Train ${c.n_train} / val ${c.n_val} / test ${c.n_test}. Preprocessing differs slightly between evaluation (squash to 240, resize 224) and the app (centre-crop to a square, resize 224).` }));
   const t = el("table"), hr = el("tr"); ["class", "precision", "recall", "F1", "n"].forEach((h) => hr.append(el("th", { text: h }))); t.append(hr);
   c.classes.forEach((k) => { const p = c.per_class[k], r = el("tr"); [k, p.precision, p.recall, p["f1-score"], p.support].forEach((v, i) => r.append(el("td", { text: i && i < 4 ? v.toFixed(3) : String(v) }))); t.append(r); });
   box.append(el("div", { class: "scroll" }, [t]));
@@ -155,11 +178,27 @@ function renderCard() {
   c.confusion_matrix.forEach((row, i) => { const tr = el("tr", {}, [el("th", { text: c.classes[i] })]); const tot = row.reduce((a, b) => a + b, 0) || 1;
     row.forEach((v, j) => tr.append(el("td", { text: v, style: `background:rgba(123,224,164,${(v / tot).toFixed(2)});color:${v / tot > 0.5 ? "#06210f" : "inherit"}` }))); m.append(tr); });
   box.append(el("div", { class: "scroll" }, [m]));
-  box.append(el("p", { class: "muted small", text: "Caveat: the test photos come from the same public dataset (single items, mostly plain backgrounds). Accuracy on your messy real-world bin will be lower. We have not measured it." }));
+  box.append(el("p", { class: "muted small", text: "Caveat: the test photos come from the same public dataset (single items, mostly plain backgrounds). Accuracy on a messy real-world bin will be lower and has not been measured. Near-duplicate groups found by a perceptual hash were kept together; the hash cannot catch every related image." }));
 }
 
-// ---------- offline ----------
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-function net() { const p = $("net"); p.textContent = navigator.onLine ? "on-device" : "offline - still works"; }
-addEventListener("online", net); addEventListener("offline", net); net();
-boot();
+// ---------- offline readiness (only claimed after the cache is verified) ----------
+function setNet(txt, warn) { const p = $("net"); p.textContent = txt; p.classList.toggle("warn", !!warn); $("btn-retry").hidden = !warn; }
+async function offlineVerified() {
+  if (!("caches" in window)) return false;
+  for (const a of OFFLINE_ASSETS) if (!(await caches.match(new URL(a, location.href).href))) return false;
+  return true;
+}
+async function checkOffline() {
+  if (!("serviceWorker" in navigator)) return setNet("online only (no service worker)", true);
+  setNet("preparing offline mode...", false);
+  try {
+    swReg = swReg || (await navigator.serviceWorker.register("sw.js"));
+    await navigator.serviceWorker.ready;
+    for (let i = 0; i < 10; i++) { if (await offlineVerified()) return setNet(navigator.onLine ? "offline-ready" : "offline (cached copy running)", false); await new Promise((r) => setTimeout(r, 1500)); }
+    setNet("offline setup incomplete", true);
+  } catch (e) { console.warn(e); setNet("offline setup failed", true); }
+}
+$("btn-retry").addEventListener("click", async () => { try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); swReg = null; } catch {} checkOffline(); });
+addEventListener("online", () => offlineVerified().then((ok) => ok && setNet("offline-ready", false)));
+addEventListener("offline", () => offlineVerified().then((ok) => setNet(ok ? "offline (cached copy running)" : "offline - not cached", !ok)));
+boot(); checkOffline();

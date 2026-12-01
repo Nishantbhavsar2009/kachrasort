@@ -41,3 +41,8 @@ table{border-collapse:collapse;width:100%;font-size:.8rem}th,td{padding:3px 5px;
 a{color:var(--acc)}
 @media(min-width:640px){.result{grid-template-columns:240px 1fr}.bincard{display:grid;place-content:center}}
 .placeholder[hidden]{display:none}
+[hidden]{display:none!important}
+.detail p{white-space:pre-line}
+a.btn{text-decoration:none;color:var(--ink)}
+#btn-retry{font-size:.75rem;min-height:30px;padding:2px 8px}
+.pill.warn{color:#ffd58a;border-color:#8a6a2a}
