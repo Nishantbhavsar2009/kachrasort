@@ -8,6 +8,13 @@
 <meta name="theme-color" content="#0f2b1d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta property="og:title" content="KachraSort - which bin does this go in?">
+<meta property="og:description" content="Point your phone at a waste item: an on-device AI suggests the waste stream under India's SWM Rules 2026, with a safety check. No server, works offline.">
+<meta property="og:image" content="https://kachrasort.vercel.app/og.png">
+<meta property="og:url" content="https://kachrasort.vercel.app/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,28 +25,31 @@
 </header>
 
 <nav role="tablist" aria-label="Sections">
-  <button role="tab" aria-selected="true" data-tab="scan">Scan</button>
-  <button role="tab" aria-selected="false" data-tab="score">My score</button>
-  <button role="tab" aria-selected="false" data-tab="model">Model card</button>
-  <button role="tab" aria-selected="false" data-tab="about">Rules &amp; about</button>
+  <button role="tab" id="t-scan" aria-controls="tab-scan" aria-selected="true" data-tab="scan">Scan</button>
+  <button role="tab" id="t-score" aria-controls="tab-score" aria-selected="false" data-tab="score">My score</button>
+  <button role="tab" id="t-model" aria-controls="tab-model" aria-selected="false" data-tab="model">Model card</button>
+  <button role="tab" id="t-about" aria-controls="tab-about" aria-selected="false" data-tab="about">Rules &amp; about</button>
 </nav>
 
 <main>
-<section id="tab-scan" class="tab">
-  <div class="status" id="status" role="status">Loading the model (about 17 MB, cached for offline use)...</div>
-  <div class="stage">
-    <video id="video" playsinline muted hidden></video>
-    <canvas id="preview" width="224" height="224" aria-label="Image being classified" hidden></canvas>
-    <div class="placeholder" id="placeholder">Pick a sample image, upload a photo, or start the camera.</div>
-  </div>
+<section id="tab-scan" role="tabpanel" aria-labelledby="t-scan" class="tab">
+  <div class="status" id="status" role="status">Starting... (first visit downloads the on-device model, about 19 MB)</div>
+  <progress id="bar" max="100" value="0" aria-label="Model download progress" hidden></progress>
+  <button id="btn-model-retry" type="button" hidden>Retry download</button>
   <div class="actions">
     <button id="btn-cam" class="primary">Start camera</button>
-    <button id="btn-snap" disabled>Classify frame</button>
+    <button id="btn-snap" disabled hidden>Classify frame</button>
     <button id="btn-up" type="button">Upload photo</button>
     <input type="file" id="file" accept="image/*" hidden>
     <a class="btn" href="#samples-h">Try a sample</a>
   </div>
-  <label class="live"><input type="checkbox" id="live"> Live mode (re-classify about twice a second)</label>
+  <label class="live" id="live-wrap" hidden><input type="checkbox" id="live"> Live mode (re-classify about twice a second)</label>
+
+  <div class="stage empty" id="stage">
+    <video id="video" playsinline muted hidden></video>
+    <canvas id="preview" width="224" height="224" role="img" aria-label="The photo being classified" hidden></canvas>
+    <div class="placeholder" id="placeholder">Point your camera at one item, upload a photo, or <a href="#samples-h">tap a sample photo below</a> to see which waste stream it goes in.</div>
+  </div>
 
   <div id="result" class="result" hidden aria-live="polite">
     <div id="bincard" class="bincard">
@@ -64,12 +74,12 @@
     </div>
   </div>
 
-  <h3 id="samples-h">Sample images (from the held-out test split)</h3>
-  <p class="muted small">No camera? Tap a sample. These photos were never used to train the model.</p>
+  <h2 id="samples-h" class="h3">No camera? Tap a sample photo</h2>
+  <p class="muted small">From the held-out test split: these photos were never used to train the model. The two "trash" ones (a diaper and an electric toothbrush) show the safety checklist on purpose.</p>
   <div id="samples" class="samples"></div>
 </section>
 
-<section id="tab-score" class="tab" hidden>
+<section id="tab-score" role="tabpanel" aria-labelledby="t-score" class="tab" hidden>
   <h2>Practice log</h2>
   <p class="muted">Stored only on this device (localStorage). It compares your own choice with the app's suggestion. It is a learning aid, not a count of verified waste diverted. Sample images are never counted.</p>
   <div class="kpis">
@@ -82,12 +92,12 @@
   <button id="btn-clear">Clear my data</button>
 </section>
 
-<section id="tab-model" class="tab" hidden>
+<section id="tab-model" role="tabpanel" aria-labelledby="t-model" class="tab" hidden>
   <h2>Model card: honest numbers</h2>
   <div id="card">Loading...</div>
 </section>
 
-<section id="tab-about" class="tab" hidden>
+<section id="tab-about" role="tabpanel" aria-labelledby="t-about" class="tab" hidden>
   <h2>How KachraSort maps items to streams</h2>
   <div id="rules"></div>
   <h3>Limits you should know about</h3>

@@ -1,11 +1,11 @@
 {
   "source": "Solid Waste Management Rules, 2026 (MoEFCC, notified 27 Jan 2026, in force 1 April 2026, superseding the 2016 Rules): households segregate at source into four streams - wet, dry, sanitary and special care. This app uses simplified, paraphrased guidance and is not legal advice. Bin colours, collection days and what each city accepts vary: follow your local body's instructions. Colours shown in this app are only visual cues, not the notified colours.",
   "streams": {
-    "wet":     { "name": "Wet waste",     "colour": "#1f8f4e", "bin": "Wet-waste bin", "rule": "Kitchen and food waste, peels, garden waste. Compost it or hand it to the wet-waste collector." },
+    "wet":     { "name": "Wet waste",     "colour": "#1a7d44", "bin": "Wet-waste bin", "rule": "Kitchen and food waste, peels, garden waste. Compost it or hand it to the wet-waste collector." },
     "dry":     { "name": "Dry waste",     "colour": "#1c6fd1", "bin": "Dry-waste bin", "rule": "Recyclable dry items such as paper, cardboard, plastic, metal, glass and textiles. Keep them clean and dry for the dry-waste collector or kabadiwala." },
     "sanitary":{ "name": "Sanitary waste","colour": "#c2185b", "bin": "Sanitary stream", "rule": "Diapers, sanitary pads, used masks and similar. Wrap securely and keep separate from wet and dry waste, as your local body instructs." },
     "special": { "name": "Special care waste", "colour": "#37474f", "bin": "Special-care handover", "rule": "Batteries, bulbs, medicines, electronics and similar items. Never in the wet or dry bin: hand over to an authorised collection point or collector." },
-    "check":   { "name": "Check before binning", "colour": "#b26a00", "bin": "Not decided by the app", "rule": "The photo looks like mixed or unsupported waste. Decide using the manual checklist." }
+    "check":   { "name": "Check before binning", "colour": "#9a5b00", "bin": "Not decided by the app", "rule": "The photo looks like mixed or unsupported waste. Decide using the manual checklist." }
   },
   "classes": {
     "biological": { "label": "Food / organic waste", "stream": "wet", "tip": "Drain loose liquid and put it in the wet-waste bin or a home compost pot. No plastic bags inside.", "harm": "In the dry bin it soaks paper and cardboard so they can no longer be recycled, and it rots into smelly leachate." },

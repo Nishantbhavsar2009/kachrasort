@@ -1,13 +1,14 @@
 // Browser regression tests. Usage: node tests/smoke.mjs <base_url>   (needs `npm i playwright` + `npx playwright install chromium`)
 // Exits non-zero on any failed assertion.
-import { chromium } from "playwright";
+process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = "1";   // lets us count service-worker downloads too
+import { chromium, devices } from "playwright";
 import assert from "node:assert/strict";
 import path from "node:path";
 const base = (process.argv[2] || "http://localhost:8080/").replace(/\/?$/, "/");
 const STREAM = { battery: "Special care waste", biological: "Wet waste", cardboard: "Dry waste", clothes: "Dry waste", glass: "Dry waste", metal: "Dry waste", paper: "Dry waste", plastic: "Dry waste", shoes: "Dry waste" };
 const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] }); const ctx = await b.newContext({ permissions: ["camera"] }); const p = await ctx.newPage(); const errs = [];
 p.on("pageerror", (e) => errs.push(String(e))); p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
-let fails = 0; const t = async (name, fn) => { try { await fn(); console.log("PASS", name); } catch (e) { fails++; console.log("FAIL", name, "-", e.message.split("\n")[0]); } };
+let fails = 0; const t = async (name, fn) => { try { await fn(); console.log("PASS", name); } catch (e) { fails++; console.log("FAIL", name, "-", e.message.replace(/\n/g, " ")); } };
 await p.goto(base); await p.waitForFunction(() => document.getElementById("status").textContent.startsWith("Model ready"), null, { timeout: 90000 });
 const samples = await (await p.request.get(base + "samples/index.json")).json();
 const visible = (sel) => p.isVisible(sel);
@@ -95,6 +96,36 @@ await t("first install fails -> failure + Retry shown -> retry succeeds -> offli
   await q.waitForFunction(() => document.getElementById("status").textContent.startsWith("Model ready"), null, { timeout: 60000 });
   await q.click('#samples button:has(img[src$="paper_2.jpg"])'); await q.waitForSelector("#result:not([hidden])"); assert.ok((await q.textContent("#binname")).length > 0);
   await c2.close();
+});
+await t("first visit downloads the model and runtime once (page + service worker combined)", async () => {
+  const c = await b.newContext(); const n = {};
+  c.on("requestfinished", (r) => { const u = new URL(r.url()).pathname; if (/kachrasort\.onnx$|\.wasm$/.test(u)) n[u] = (n[u] || 0) + 1; });
+  const q = await c.newPage(); await q.goto(base);
+  await q.waitForFunction(() => document.getElementById("net").textContent === "offline-ready", null, { timeout: 120000 });
+  assert.deepEqual(Object.values(n), [1, 1], JSON.stringify(n)); await c.close();
+});
+await t("phone first screen: samples visible without scrolling; tap before model is ready is queued, then answered and scrolled into view", async () => {
+  const c = await b.newContext({ ...devices["Pixel 7"] }); let release; const gate = new Promise((r) => (release = r));
+  await c.route("**/model/kachrasort.onnx", async (r) => { await gate; r.continue(); });
+  const q = await c.newPage(); await q.goto(base); await q.waitForSelector("#samples button");
+  const top = await q.evaluate(() => document.querySelector("#samples button").getBoundingClientRect().top);
+  assert.ok(top < (await q.evaluate(() => innerHeight)), "first sample at y=" + top + " is below the fold");
+  await q.locator('#samples button:has(img[src$="battery_1.jpg"])').click();
+  await q.waitForFunction(() => /as soon as the model finishes/.test(document.getElementById("status").textContent), null, { timeout: 10000 });
+  release(); await q.waitForSelector("#result:not([hidden])", { timeout: 60000 });
+  assert.equal((await q.textContent("#binname")).trim(), "Special care waste");
+  const bc = await q.evaluate(() => { const r = document.getElementById("bincard").getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; });
+  await q.waitForTimeout(800); assert.ok(await q.evaluate(() => { const r = document.getElementById("bincard").getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; }) || bc, "answer not in view");
+  await c.close();
+});
+await t("camera permission denied: plain-language guidance, no camera controls left behind", async () => {
+  // Headless Chromium cannot show a permission prompt, so simulate the user tapping "Block" (NotAllowedError).
+  const b2 = await chromium.launch(); const c2 = await b2.newContext();
+  await c2.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("denied", "NotAllowedError")); });
+  const q = await c2.newPage();
+  await q.goto(base); await q.click("#btn-cam"); await q.waitForFunction(() => /permission was blocked|No camera|not available|cannot open/.test(document.getElementById("status").textContent), null, { timeout: 15000 });
+  assert.match(await q.textContent("#status"), /permission was blocked/); assert.equal(await q.isVisible("#btn-snap"), false); assert.equal(await q.isVisible("#live"), false);
+  assert.equal((await q.textContent("#btn-cam")).trim(), "Start camera"); await b2.close();
 });
 await t("no console/page errors", async () => { const x = errs.filter((e) => !/ERR_INTERNET_DISCONNECTED|Failed to load resource|forced/.test(e)); assert.deepEqual(x, [], JSON.stringify(x).slice(0, 300)); });
 await p.goto(base); await p.waitForTimeout(1500); await clickSample("trash_2.jpg"); await p.screenshot({ path: process.env.SHOT || "/tmp/kachra_scan.png", fullPage: true });

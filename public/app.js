@@ -16,6 +16,7 @@ document.querySelectorAll("nav button").forEach((b, i, all) => {
   b.addEventListener("click", () => showTab(b.dataset.tab));
   b.addEventListener("keydown", (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = all[(i + d + all.length) % all.length]; n.focus(); showTab(n.dataset.tab); } });
 });
+showTab("scan");
 function setStatus(msg, err) { const s = $("status"); s.textContent = msg; s.classList.toggle("err", !!err); }
 function el(tag, props = {}, kids = []) {
   const e = document.createElement(tag);
@@ -24,18 +25,57 @@ function el(tag, props = {}, kids = []) {
 }
 
 // ---------- boot ----------
+// The two big files (model + WASM runtime) are downloaded ONCE by the page, with a progress bar, and stored in a
+// page-owned cache. The service worker serves them from there when offline, so a first visit no longer downloads
+// them twice (once for the page, once for the service worker's precache). Bump BIG when either file changes.
+const BIG = "kachrasort-big-1";
+const BIG_FILES = { "model/kachrasort.onnx": 16849368, "vendor/ort/ort-wasm-simd-threaded.wasm": 14848852 };
+const got = {};
+function showProgress() {
+  const tot = Object.values(BIG_FILES).reduce((a, b) => a + b, 0), have = Object.values(got).reduce((a, b) => a + b, 0), pct = Math.min(99, Math.round((100 * have) / tot));
+  setStatus(`Downloading the on-device AI model: ${pct}% (first visit only; about 19 MB of data, then it works offline). You can tap a sample now.`);
+  $("bar").value = pct; $("bar").hidden = false;
+}
+async function bigAsset(path) {
+  const url = new URL(path, location.href).href;
+  if ("caches" in window) { try { const hit = await caches.match(url); if (hit) { got[path] = BIG_FILES[path]; return await hit.arrayBuffer(); } } catch {} }
+  // no-store: avoids Chromium incognito in-memory HTTP cache write failures on big files (ERR_CACHE_WRITE_FAILURE)
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(path + " HTTP " + r.status);
+  let buf;
+  if (r.body && r.body.getReader) {
+    const rd = r.body.getReader(), parts = []; let n = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; got[path] = n; showProgress(); }
+    const u8 = new Uint8Array(n); let o = 0; for (const x of parts) { u8.set(x, o); o += x.length; } buf = u8.buffer;
+  } else buf = await r.arrayBuffer();
+  if (BIG_FILES[path] && buf.byteLength !== BIG_FILES[path]) throw new Error(path + " is incomplete (" + buf.byteLength + " bytes)");
+  if ("caches" in window) { try { const c = await caches.open(BIG); await c.put(url, new Response(buf.slice(0), { headers: { "Content-Type": r.headers.get("Content-Type") || "application/octet-stream" } })); } catch (e) { console.warn("could not cache", path, e); } }
+  return buf;
+}
 async function boot() {
   try {
     [rules, card, ext] = await Promise.all([fetch("rules.json").then((r) => r.json()), fetch("model/model_card.json").then((r) => r.json()), fetch("model/external_check.json").then((r) => r.json()).catch(() => null)]);
     renderRules(); renderCard(); renderSamples();
+  } catch (e) { console.error(e); setStatus("Could not load the app data: " + e.message + ". Check your connection and reload.", true); return; }
+  return loadModel();
+}
+let loading = null;
+function loadModel() { if (session) return Promise.resolve(); if (!loading) loading = loadModelOnce().finally(() => { loading = null; }); return loading; }
+async function loadModelOnce() {
+  $("btn-model-retry").hidden = true;
+  try {
+    showProgress();
+    const [model, wasm] = await Promise.all([bigAsset("model/kachrasort.onnx"), bigAsset("vendor/ort/ort-wasm-simd-threaded.wasm")]);
     const u = (f) => new URL("vendor/ort/" + f, location.href).href;
-    ort.env.wasm.wasmPaths = { mjs: u("ort-wasm-simd-threaded.mjs"), wasm: u("ort-wasm-simd-threaded.wasm") }; ort.env.wasm.numThreads = 1;
-    // ArrayBuffer + no-store: avoids Chromium incognito in-memory HTTP cache write failures on the 17 MB file (the service worker handles offline caching)
-    const buf = await (await fetch("model/kachrasort.onnx", { cache: "no-store" })).arrayBuffer();
-    session = await ort.InferenceSession.create(new Uint8Array(buf), { executionProviders: ["wasm"] });
+    ort.env.wasm.wasmPaths = { mjs: u("ort-wasm-simd-threaded.mjs"), wasm: u("ort-wasm-simd-threaded.wasm") }; ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = wasm;
+    session = await ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ["wasm"] });
+    $("bar").hidden = true;
     setStatus("Model ready (inference works). Everything runs on this device; no image leaves your browser.");
     $("btn-snap").disabled = !stream;
-  } catch (e) { console.error(e); setStatus("Could not load the model: " + e.message, true); }
+    if (stream) setStatus("Model ready. Point the camera at one item and tap Classify frame.");
+    if ("caches" in window) caches.keys().then((ks) => ks.filter((k) => k.startsWith("kachrasort-big-") && k !== BIG).forEach((k) => caches.delete(k))).catch(() => {});
+    if (pending) { const n = pending; pending = null; classify(n); }
+  } catch (e) { console.error(e); $("bar").hidden = true; setStatus("Could not load the model (" + e.message + "). Check your connection, then tap Retry.", true); $("btn-model-retry").hidden = false; }
 }
 
 // ---------- state helpers ----------
@@ -51,24 +91,33 @@ function toTensor(canvas) {
 function softmax(l, T) { const m = Math.max(...l), e = Array.from(l, (x) => Math.exp((x - m) / T)), s = e.reduce((a, b) => a + b, 0); return e.map((x) => x / s); }
 // input = { src, w, h, isVideo, isSample }. Latest input wins if one arrives while another is running.
 async function classify(input) {
-  if (!session) { setStatus("The model is not ready yet.", true); return; }
+  if (!session) { pending = input; if (!input.isVideo) { clearResult(); setStatus("Got it. This photo will be classified as soon as the model finishes downloading..."); } return; }
   if (busy) { pending = input; return; }
   busy = true; const id = ++seq;
   try {
     if (!input.isVideo) showBusy();
     const s = Math.min(input.w, input.h);
     work.getContext("2d").drawImage(input.src, (input.w - s) / 2, (input.h - s) / 2, s, s, 0, 0, SIZE, SIZE);
-    if (!input.isVideo) { const pv = $("preview"); pv.getContext("2d").drawImage(work, 0, 0); pv.hidden = false; $("video").hidden = true; $("placeholder").hidden = true; }
+    if (!input.isVideo) { const pv = $("preview"); pv.getContext("2d").drawImage(work, 0, 0); pv.hidden = false; $("video").hidden = true; setEmpty(false); }
+    const prevCls = cur && cur.cls;
     const out = await session.run({ input: toTensor(work) });
     const p = softmax(out.logits.data, card.temperature);
     const order = p.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]);
     cur = { id, cls: card.classes[order[0][1]], conf: order[0][0], second: card.classes[order[1][1]], conf2: order[1][0], isSample: !!input.isSample, logged: false };
-    showResult(cur); setStatus("Done.");
+    showResult(cur);
+    if (!input.isVideo || prevCls !== cur.cls) setStatus("Result: " + $("binname").textContent + " (" + $("itemname").textContent + ").");
+    if (!input.isVideo) reveal();
   } catch (e) { console.error(e); clearResult(); setStatus("Could not classify this image: " + e.message + ". No advice is shown.", true); }
   finally { busy = false; if (pending) { const n = pending; pending = null; classify(n); } }
 }
 
 // ---------- result ----------
+function setEmpty(on) { $("placeholder").hidden = !on; $("stage").classList.toggle("empty", on); }
+// After tapping a sample lower down the page, bring the photo + answer into view (phones).
+function reveal() {
+  const st = $("stage").getBoundingClientRect(), bc = $("bincard").getBoundingClientRect();
+  if (st.top < 0 || bc.bottom > innerHeight) $("stage").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
 function setText(id, t) { $(id).textContent = t; }
 function showResult(r) {
   $("result").hidden = false; $("safety").open = false;
@@ -105,15 +154,26 @@ document.querySelectorAll(".askbtns button").forEach((b) => b.addEventListener("
 
 // ---------- input: camera / upload / samples ----------
 function stopLive() { clearInterval(liveTimer); liveTimer = null; $("live").checked = false; }
-function stopCam() { stopLive(); if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; $("video").hidden = true; $("btn-cam").textContent = "Start camera"; $("btn-snap").disabled = true; }
+function camUi(on) { $("btn-snap").hidden = !on; $("live-wrap").hidden = !on; $("btn-snap").disabled = !on || !session; $("btn-cam").textContent = on ? "Stop camera" : "Start camera"; }
+function stopCam() { stopLive(); if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; $("video").hidden = true; camUi(false); if ($("preview").hidden) setEmpty(true); }
+const CAM_ERR = {
+  NotAllowedError: "Camera permission was blocked. To use it, allow the camera for this site in your browser settings and tap Start camera again. Meanwhile, Upload photo or a sample works without it.",
+  SecurityError: "The browser blocked the camera on this page. Upload photo or a sample works without it.",
+  NotFoundError: "No camera was found on this device. Use Upload photo or tap a sample instead.",
+  OverconstrainedError: "No suitable camera was found. Use Upload photo or tap a sample instead.",
+  NotSupportedError: "This browser could not open the camera here. Use Upload photo (it can open your phone camera app) or tap a sample.",
+  NotReadableError: "The camera is busy (another app may be using it). Close that app and try again, or use Upload photo.",
+};
 $("btn-cam").addEventListener("click", async () => {
   if (stream) { stopCam(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setStatus("This browser cannot open the camera here. Use Upload photo (your phone's camera app) or tap a sample.", true); return; }
   try {
+    setStatus("Asking for camera permission...");
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 960 } }, audio: false });
     const v = $("video"); v.srcObject = stream; await v.play(); clearResult();
-    v.hidden = false; $("preview").hidden = true; $("placeholder").hidden = true;
-    $("btn-cam").textContent = "Stop camera"; $("btn-snap").disabled = !session;
-  } catch (e) { stream = null; setStatus("Camera not available (" + (e.name || "error") + "). Use Upload photo or a sample instead.", true); }
+    v.hidden = false; $("preview").hidden = true; setEmpty(false); camUi(true);
+    setStatus(session ? "Camera on. Point it at one item and tap Classify frame, or tick Live mode." : "Camera on. The model is still downloading; Classify frame unlocks when it is ready.");
+  } catch (e) { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; camUi(false); setStatus(CAM_ERR[e && e.name] || "Camera not available (" + ((e && e.name) || "error") + "). Use Upload photo or a sample instead.", true); }
 });
 const snap = () => { const v = $("video"); if (stream && v.videoWidth) { clearResult(); classify({ src: v, w: v.videoWidth, h: v.videoHeight, isVideo: true }); } };
 $("btn-snap").addEventListener("click", snap);
@@ -205,11 +265,13 @@ async function checkOffline() {
   try {
     swReg = await navigator.serviceWorker.register("sw.js");
     await whenActive(swReg, 90000);
+    await booting; await (loading || Promise.resolve()).catch(() => {});   // the big files are cached by the page's own download
     for (let i = 0; i < 10; i++) { if (await offlineVerified()) return setNet(navigator.onLine ? "offline-ready" : "offline (cached copy running)", false); await new Promise((r) => setTimeout(r, 1000)); }
     setNet("offline setup incomplete - tap retry", true);
   } catch (e) { console.warn(e); setNet("offline setup failed - tap retry", true); }
 }
-$("btn-retry").addEventListener("click", async () => { try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); swReg = null; } catch {} checkOffline(); });
+async function retryAll() { $("btn-retry").hidden = true; $("btn-model-retry").hidden = true; try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); swReg = null; } catch {} if (!session && rules) loadModel(); checkOffline(); }
+$("btn-retry").addEventListener("click", retryAll); $("btn-model-retry").addEventListener("click", retryAll);
 addEventListener("online", () => offlineVerified().then((ok) => ok && setNet("offline-ready", false)));
 addEventListener("offline", () => offlineVerified().then((ok) => setNet(ok ? "offline (cached copy running)" : "offline - not cached", !ok)));
-boot(); checkOffline();
+const booting = boot().catch(() => {}); checkOffline();
