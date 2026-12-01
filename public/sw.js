@@ -1,4 +1,4 @@
-const V = "kachrasort-v3";
+const V = "kachrasort-v4";
 const CORE = ["./", "index.html", "style.css", "app.js", "rules.json", "manifest.webmanifest", "icon.svg", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "vendor/ort/ort-wasm-simd-threaded.wasm", "model/kachrasort.onnx", "model/model_card.json", "samples/index.json"];
 self.addEventListener("install", (e) => e.waitUntil((async () => {
   const c = await caches.open(V); await c.addAll(CORE);

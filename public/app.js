@@ -24,7 +24,9 @@ async function boot() {
     renderRules(); renderCard(); renderSamples();
     const u = (f) => new URL("vendor/ort/" + f, location.href).href;
     ort.env.wasm.wasmPaths = { mjs: u("ort-wasm-simd-threaded.mjs"), wasm: u("ort-wasm-simd-threaded.wasm") }; ort.env.wasm.numThreads = 1;
-    session = await ort.InferenceSession.create("model/kachrasort.onnx", { executionProviders: ["wasm"] });
+    // no-store + ArrayBuffer: avoids Chromium incognito in-memory HTTP cache write failures on the 17 MB file (the service worker handles offline caching)
+    const buf = await (await fetch("model/kachrasort.onnx", { cache: "no-store" })).arrayBuffer();
+    session = await ort.InferenceSession.create(new Uint8Array(buf), { executionProviders: ["wasm"] });
     setStatus("Model ready. Everything runs on this device; no image leaves your browser.");
     $("btn-snap").disabled = !stream;
   } catch (e) { console.error(e); setStatus("Could not load the model: " + e.message, true); }
