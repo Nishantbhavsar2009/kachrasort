@@ -2,7 +2,7 @@
 
 On-device waste classifier for Indian household segregation. Point a phone camera (or upload a photo) at an item and get a
 suggested stream under India's *Solid Waste Management Rules, 2026* (in force 1 April 2026, replacing the 2016 Rules): **wet, dry, sanitary or special care**, with a short "what goes wrong if you
-mis-sort it" note. Items the model cannot safely decide (its dataset's mixed "trash" class, which includes diapers, masks and electronics) get a manual checklist, never a blanket "dry" answer. The model runs **in the browser** (ONNX Runtime Web, WASM), needs no server or API key, and works offline after the first load.
+mis-sort it" note. Items the model cannot safely decide (its dataset's mixed "trash" class, which includes diapers, masks and electronics) get a manual checklist, never a blanket "dry" answer. The model runs **in the browser** (ONNX Runtime Web, WASM), needs no server or API key, and, once the header shows "offline-ready", works offline.
 
 - **Live demo:** https://kachrasort.vercel.app  (no sign-up; 20 bundled sample photos if you have no camera)
 - **Hackathon:** Arbiter Hacks V1, Theme track "Rethinking Waste"
@@ -19,6 +19,7 @@ mis-sort it" note. Items the model cannot safely decide (its dataset's mixed "tr
 | Held-out test | **top-1 accuracy 96.8 %** and macro-F1 96.0 % over the 10 dataset classes. A coarse dataset-group agreement of 98.5 % (wet / dry / hazardous / reject under our own mapping) is in the model card; it is NOT accuracy on the 2026 streams or on real disposal correctness. |
 | Selective ("not sure") | Temperature scaling and the abstain bar (0.63) are fit on **validation** only. On test it answers 98.0 % of photos and is right on 98.0 % of those. |
 | Confusion matrix + per-class table | In the app: **Model card** tab (also `public/model/model_card.json`) |
+| External check | On the validation split of a *different* public dataset (dmedhi/garbage-image-classification-detection, CC-BY-4.0; 366 single-material photos; app preprocessing; no tuning): **89.9 % top-1** (glass 97 %, cardboard 98 %, metal 81 %, paper 87 %, plastic 86 %), abstained on 5.2 %, wrong dry/non-dry stream on 1.2 % of answered. **Its 22 "trash" photos reached the checklist or "Not sure" only 50 % of the time; the other half were confidently called a material.** Datasets may share upstream sources and these are not household phone photos. Script `training/06_external_check.py`, numbers `docs/external_check.json`. |
 | Weak spot | glass precision is 87 % (other items get called glass), trash is the hardest class. |
 
 **Caveats (please read).** The test photos come from the same public dataset: mostly single items on plain backgrounds, so real-world bins will score lower. We did
@@ -32,6 +33,9 @@ not legal advice, and we did not confirm the notified bin colours, so the colour
 - biological -> wet; paper, cardboard, plastic, metal, glass, clothes, shoes -> dry; battery -> special care (authorised handover; see also the Battery Waste Management Rules, 2022).
 - The dataset's "trash" class (a mixed bag including diapers, masks and a toothbrush) is **not** mapped to a bin: the app shows a checklist (sanitary: wrap and keep separate; electronics, bulbs, batteries, medicines: special care; only clean dry packaging: dry).
 - Low-confidence results say "Not sure" and suggest no stream. The model has no sanitary, medicine or general e-waste class.
+
+## Safety check on every result
+Every result, confident or not, shows a safety line: sanitary items stay separate; medicines, bulbs, batteries and electronics go to special-care handover whatever the prediction. The model has no class for those and can mistake them for plastic, metal or paper. Low-confidence results give no categorical advice, only the checklist.
 
 ## Practice log
 After an answered result from your own photo or camera (never a bundled sample) you can tell the app where you were about to put the item. It records whether your choice agreed with the app's suggestion, differed, or that you think the app is wrong.
@@ -62,7 +66,7 @@ $PY training/04_samples.py $D/cache public/samples
 Lesson recorded: the dataset card lists classes in a different order from the parquet ClassLabel metadata; the scripts read the metadata. The ONNX check in `05_calibrate.py` compares aggregate accuracy, not per-image logits.
 
 ## Tests
-`node tests/sw.test.mjs` (service-worker install atomicity) and `node tests/smoke.mjs <url>` (Playwright: all 20 samples; diaper and toothbrush never get ordinary-dry advice; scoring hidden for samples and abstentions; one log per result; stale advice cleared on failure; offline reload after verified caching).
+`node tests/sw.test.mjs` (service-worker install atomicity, previous-cache retention) and `node tests/smoke.mjs <url>` (Playwright with a fake camera device: all 20 samples; diaper and toothbrush never get ordinary-dry advice; scoring hidden for samples and abstentions; one log per result; stale advice cleared on failure; offline reload after verified caching; safety strip on every result and forced abstention; Live mode with a fake camera stream; 360 px layout; failed first install -> Retry -> offline reload).
 The independent review that drove these fixes is in `docs/REVIEW.md`.
 
 ## Architecture

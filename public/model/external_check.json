@@ -1,0 +1,17 @@
+{
+ "dataset": "dmedhi/garbage-image-classification-detection (validation, CC-BY-4.0)",
+ "n_material": 366,
+ "n_trash": 22,
+ "material_top1": 0.8989071038251366,
+ "material_abstained": 0.051912568306010876,
+ "material_top1_when_answered": 0.9164265129682997,
+ "material_wrong_stream_when_answered": 0.011527377521613832,
+ "trash_routed_to_checklist_or_unsure": 0.5,
+ "per_class_top1": {
+  "cardboard": 0.9761904761904762,
+  "glass": 0.9655172413793104,
+  "metal": 0.8064516129032258,
+  "paper": 0.8701298701298701,
+  "plastic": 0.855072463768116
+ }
+}

@@ -1,7 +1,7 @@
 // Node unit test: a failed model download must fail SW installation and leave no partial cache. Run: node tests/sw.test.mjs
 import vm from "node:vm"; import fs from "node:fs"; import assert from "node:assert/strict";
-async function run(failUrl) {
-  const stores = new Map(), listeners = {};
+async function run(failUrl, preload) {
+  const stores = new Map(preload ? [["kachrasort-old", new Map([["model/kachrasort.onnx", {}]])]] : []), listeners = {};
   const caches = { open: async (n) => { stores.set(n, stores.get(n) || new Map()); return { put: async (u, r) => stores.get(n).set(u, r) }; }, delete: async (n) => stores.delete(n), keys: async () => [...stores.keys()], match: async () => undefined };
   const fetch = async (u) => (u === failUrl ? { ok: false, status: 503 } : u.endsWith("index.json") ? { ok: true, json: async () => [{ file: "a.jpg" }] } : { ok: true });
   const self = { addEventListener: (k, f) => (listeners[k] = f), skipWaiting() { self.skipped = true; }, clients: { claim() {} } };
@@ -11,3 +11,4 @@ async function run(failUrl) {
 }
 let r = await run(null); assert.equal(r.err, null); assert.ok(r.self.skipped); assert.ok([...r.stores.values()][0].has("model/kachrasort.onnx")); console.log("PASS clean install caches model");
 r = await run("model/kachrasort.onnx"); assert.ok(r.err, "install should fail"); assert.equal(r.stores.size, 0); assert.ok(!r.self.skipped); console.log("PASS interrupted model download fails install, no partial cache");
+r = await run("model/kachrasort.onnx", true); assert.ok(r.err); assert.deepEqual([...r.stores.keys()], ["kachrasort-old"]); console.log("PASS failed update keeps the previous working cache");

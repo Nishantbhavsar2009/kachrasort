@@ -51,6 +51,11 @@
       <p id="conf" class="muted"></p>
       <p id="tip"></p>
       <p class="harm"><strong>If it is mis-sorted:</strong> <span id="harm"></span></p>
+      <details id="safety" class="safety"><summary><strong>Safety check, whatever the prediction:</strong> sanitary items stay separate; medicines, bulbs, batteries and electronics go to special-care handover.</summary>
+        <ul><li>Diaper, pad, used mask or tissue: <strong>sanitary</strong>. Wrap securely, keep it separate from wet and dry waste.</li>
+        <li>Medicine, bulb, battery, anything with a battery or circuit: <strong>special care</strong>. Take it to an authorised collection point.</li>
+        <li>The model has no sanitary, medicine or e-waste class, so it can mistake these for plastic, metal or paper. If the item is one of these, ignore the suggestion above.</li>
+        <li>Unsure? Ask your local body or waste collector.</li></ul></details>
       <div id="ask" class="ask">
         <span>Practice log: where were you about to put it?</span>
         <div class="askbtns"><button data-s="wet">Wet</button><button data-s="dry">Dry</button><button data-s="sanitary">Sanitary</button><button data-s="special">Special care</button><button data-s="wrong">App is wrong</button></div>
@@ -89,7 +94,7 @@
   <ul>
     <li>Guidance is paraphrased and simplified from the national Solid Waste Management Rules, 2026 (four streams: wet, dry, sanitary, special care). It is not legal advice. Cities differ on colours, pickup days and what is accepted. Follow your local body.</li>
     <li>The model was trained on photos of single items, mostly on plain backgrounds. Expect lower accuracy on cluttered, dark or partly hidden items. When it is unsure it says so instead of guessing.</li>
-    <li>It cannot recognise sanitary waste, medicines, general e-waste or multi-layer packaging. Items it is unsure about, and its "mixed" class, get a manual checklist instead of a bin.</li>
+    <li>It cannot recognise sanitary waste, medicines, general e-waste or multi-layer packaging. Its "mixed" class and low-confidence results get a safety checklist instead of a bin, and every result carries a safety check.</li>
     <li id="notcov"></li>
     <li>Nothing is uploaded. The camera frames and photos stay in your browser. There is no server and no account.</li>
   </ul>

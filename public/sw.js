@@ -1,5 +1,5 @@
-const V = "kachrasort-v6";
-const CORE = ["./", "index.html", "style.css", "app.js", "rules.json", "manifest.webmanifest", "icon.svg", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "vendor/ort/ort-wasm-simd-threaded.wasm", "model/kachrasort.onnx", "model/model_card.json", "samples/index.json"];
+const V = "kachrasort-v8";
+const CORE = ["./", "index.html", "style.css", "app.js", "rules.json", "manifest.webmanifest", "icon.svg", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "vendor/ort/ort-wasm-simd-threaded.wasm", "model/kachrasort.onnx", "model/model_card.json", "model/external_check.json", "samples/index.json"];
 // no-store fetches: Chromium's in-memory HTTP cache (incognito) fails to write big responses (ERR_CACHE_WRITE_FAILURE)
 const get = (u) => fetch(u, { cache: "no-store" });
 async function must(c, u) { const r = await get(u); if (!r.ok) throw new Error("cache fetch failed " + u + " " + r.status); await c.put(u, r); }

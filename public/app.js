@@ -1,8 +1,8 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225], SIZE = 224;
-const OFFLINE_ASSETS = ["index.html", "app.js", "style.css", "rules.json", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "vendor/ort/ort-wasm-simd-threaded.wasm", "model/kachrasort.onnx", "model/model_card.json", "samples/index.json"];
-let session = null, card = null, rules = null, busy = false, pending = null, stream = null, liveTimer = null, cur = null, seq = 0, swReg = null;
+const OFFLINE_ASSETS = ["index.html", "app.js", "style.css", "rules.json", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "vendor/ort/ort-wasm-simd-threaded.wasm", "model/kachrasort.onnx", "model/model_card.json", "model/external_check.json", "samples/index.json"];
+let session = null, card = null, ext = null, rules = null, busy = false, pending = null, stream = null, liveTimer = null, cur = null, seq = 0, swReg = null;
 const work = document.createElement("canvas"); work.width = work.height = SIZE;
 
 // ---------- tabs ----------
@@ -26,7 +26,7 @@ function el(tag, props = {}, kids = []) {
 // ---------- boot ----------
 async function boot() {
   try {
-    [rules, card] = await Promise.all([fetch("rules.json").then((r) => r.json()), fetch("model/model_card.json").then((r) => r.json())]);
+    [rules, card, ext] = await Promise.all([fetch("rules.json").then((r) => r.json()), fetch("model/model_card.json").then((r) => r.json()), fetch("model/external_check.json").then((r) => r.json()).catch(() => null)]);
     renderRules(); renderCard(); renderSamples();
     const u = (f) => new URL("vendor/ort/" + f, location.href).href;
     ort.env.wasm.wasmPaths = { mjs: u("ort-wasm-simd-threaded.mjs"), wasm: u("ort-wasm-simd-threaded.wasm") }; ort.env.wasm.numThreads = 1;
@@ -71,20 +71,21 @@ async function classify(input) {
 // ---------- result ----------
 function setText(id, t) { $(id).textContent = t; }
 function showResult(r) {
-  $("result").hidden = false;
+  $("result").hidden = false; $("safety").open = false;
   const unsure = r.conf < card.test_selective.threshold, info = rules.classes[r.cls], bc = $("bincard");
   r.answered = false;
   if (unsure) {
     bc.style.background = "#455a64"; setText("binname", "Not sure"); setText("binsub", "No stream suggested");
     setText("itemname", "Best guess: " + info.label + "?");
     setText("conf", `Confidence ${(r.conf * 100).toFixed(0)}% is below the ${(card.test_selective.threshold * 100).toFixed(0)}% bar, so KachraSort will not suggest a stream. Runner-up: ${rules.classes[r.second].label} (${(r.conf2 * 100).toFixed(0)}%).`);
-    setText("tip", "Try a closer shot, one item, plain background. Items it does not know (sanitary, medicines, electronics) can end up here.\nWhen in doubt ask your local body or waste collector. Do not put it in the wet bin.");
-    setText("harm", rules.classes.trash.harm); $("ask").hidden = true; $("logged").hidden = true; return;
+    setText("tip", "Do not act on this guess. Try a closer shot of one item on a plain background, or check the item yourself with the safety checklist below, or ask your local body or waste collector.");
+    setText("harm", "A wrong guess can send sanitary or hazardous items into the wrong stream."); $("ask").hidden = true; $("logged").hidden = true; $("safety").open = true; return;
   }
   const st = rules.streams[info.stream]; r.answered = info.stream !== "check"; r.stream = info.stream;
   bc.style.background = st.colour; setText("binname", st.name); setText("binsub", st.bin);
   setText("itemname", info.label); setText("conf", `Model confidence ${(r.conf * 100).toFixed(0)}% (temperature-scaled; not a guarantee)`);
   setText("tip", info.tip); setText("harm", info.harm);
+  if (info.stream === "check") $("safety").open = true;
   $("logged").hidden = true;
   const canLog = r.answered && !r.isSample;
   $("ask").hidden = !canLog;
@@ -117,9 +118,10 @@ $("btn-cam").addEventListener("click", async () => {
 const snap = () => { const v = $("video"); if (stream && v.videoWidth) { clearResult(); classify({ src: v, w: v.videoWidth, h: v.videoHeight, isVideo: true }); } };
 $("btn-snap").addEventListener("click", snap);
 $("live").addEventListener("change", (e) => {
-  stopLive.call(null); if (!e.target.checked) return;
+  const want = e.target.checked; clearInterval(liveTimer); liveTimer = null;   // do not call stopLive(): it would untick the box we just ticked
+  if (!want) return;
   if (!stream) { e.target.checked = false; setStatus("Start the camera first.", true); return; }
-  e.target.checked = true; liveTimer = setInterval(() => { const v = $("video"); if (stream && v.videoWidth && !busy) classify({ src: v, w: v.videoWidth, h: v.videoHeight, isVideo: true }); }, 500);
+  liveTimer = setInterval(() => { const v = $("video"); if (stream && v.videoWidth && !busy) classify({ src: v, w: v.videoWidth, h: v.videoHeight, isVideo: true }); }, 500);
 });
 $("btn-up").addEventListener("click", () => $("file").click());
 $("file").addEventListener("change", async (e) => {
@@ -170,6 +172,7 @@ function renderCard() {
   const s = c.test_selective;
   box.append(el("p", { text: `"Not sure" bar: ${(s.threshold * 100).toFixed(0)}% confidence, picked on the validation split. On test it answers ${pct(s.answered_fraction)} of photos and is right on ${pct(s.accuracy_when_answered)} of those. Confidence does not reliably reject item types the model never saw.` }));
   box.append(el("p", { class: "muted small", text: `Split: ${c.split}. Train ${c.n_train} / val ${c.n_val} / test ${c.n_test}. Preprocessing differs slightly between evaluation (squash to 240, resize 224) and the app (centre-crop to a square, resize 224).` }));
+  if (ext) box.append(el("p", { text: `External check on a DIFFERENT public dataset (${ext.dataset}; ${ext.n_material} single-material photos, app preprocessing, no tuning): top-1 ${pct(ext.material_top1)}, abstained on ${pct(ext.material_abstained)}, ${pct(ext.material_top1_when_answered)} right when it answered. Its ${ext.n_trash} "trash" photos were sent to the checklist or "Not sure" only ${pct(ext.trash_routed_to_checklist_or_unsure)} of the time: the rest were confidently called a material. The two datasets may share upstream sources, and these are still not household phone photos.` }));
   const t = el("table"), hr = el("tr"); ["class", "precision", "recall", "F1", "n"].forEach((h) => hr.append(el("th", { text: h }))); t.append(hr);
   c.classes.forEach((k) => { const p = c.per_class[k], r = el("tr"); [k, p.precision, p.recall, p["f1-score"], p.support].forEach((v, i) => r.append(el("td", { text: i && i < 4 ? v.toFixed(3) : String(v) }))); t.append(r); });
   box.append(el("div", { class: "scroll" }, [t]));
@@ -188,15 +191,23 @@ async function offlineVerified() {
   for (const a of OFFLINE_ASSETS) if (!(await caches.match(new URL(a, location.href).href))) return false;
   return true;
 }
+function whenActive(reg, ms) {   // resolves when a worker is activated; rejects if installation fails (redundant) or times out
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error("timeout")), ms);
+    const watch = (w) => { if (!w) return; if (w.state === "activated") { clearTimeout(t); res(); return; }
+      w.addEventListener("statechange", () => { if (w.state === "activated") { clearTimeout(t); res(); } else if (w.state === "redundant") { clearTimeout(t); rej(new Error("install failed")); } }); };
+    if (reg.active && reg.active.state === "activated") { clearTimeout(t); res(); } else watch(reg.installing || reg.waiting || reg.active);
+  });
+}
 async function checkOffline() {
   if (!("serviceWorker" in navigator)) return setNet("online only (no service worker)", true);
   setNet("preparing offline mode...", false);
   try {
-    swReg = swReg || (await navigator.serviceWorker.register("sw.js"));
-    await navigator.serviceWorker.ready;
-    for (let i = 0; i < 10; i++) { if (await offlineVerified()) return setNet(navigator.onLine ? "offline-ready" : "offline (cached copy running)", false); await new Promise((r) => setTimeout(r, 1500)); }
-    setNet("offline setup incomplete", true);
-  } catch (e) { console.warn(e); setNet("offline setup failed", true); }
+    swReg = await navigator.serviceWorker.register("sw.js");
+    await whenActive(swReg, 90000);
+    for (let i = 0; i < 10; i++) { if (await offlineVerified()) return setNet(navigator.onLine ? "offline-ready" : "offline (cached copy running)", false); await new Promise((r) => setTimeout(r, 1000)); }
+    setNet("offline setup incomplete - tap retry", true);
+  } catch (e) { console.warn(e); setNet("offline setup failed - tap retry", true); }
 }
 $("btn-retry").addEventListener("click", async () => { try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); swReg = null; } catch {} checkOffline(); });
 addEventListener("online", () => offlineVerified().then((ok) => ok && setNet("offline-ready", false)));
