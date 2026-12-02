@@ -37,12 +37,14 @@
   <p id="dl" class="muted small dl" hidden></p>
   <progress id="bar" max="100" value="0" aria-label="Model download progress" hidden></progress>
   <button id="btn-model-retry" type="button" hidden>Retry download</button>
+  <p class="how" id="how"><strong>How it works:</strong> photo &rarr; AI model running <em>in your browser</em> (MobileNetV3, 10 waste classes) &rarr; Indian SWM Rules 2026 stream. No photo is uploaded.</p>
   <div class="actions">
-    <button id="btn-cam" class="primary">Start camera</button>
+    <button id="btn-demo" type="button" class="primary">Try it: a battery photo</button>
+    <button id="btn-cam">Start camera</button>
     <button id="btn-snap" disabled hidden>Classify frame</button>
     <button id="btn-up" type="button">Upload photo</button>
     <input type="file" id="file" accept="image/*" hidden>
-    <a class="btn" href="#samples-h">Try a sample</a>
+    <a class="btn" href="#samples-h">More samples</a>
   </div>
   <label class="live" id="live-wrap" hidden><input type="checkbox" id="live"> Live mode (re-classify about twice a second)</label>
 
@@ -60,6 +62,7 @@
     <div class="detail">
       <h2 id="itemname"></h2>
       <p id="conf" class="muted"></p>
+      <div id="why" class="why" hidden></div>
       <p id="tip"></p>
       <p class="harm"><strong>If it is mis-sorted:</strong> <span id="harm"></span></p>
       <details id="safety" class="safety"><summary><strong>Safety check, whatever the prediction:</strong> sanitary items stay separate; medicines, bulbs, batteries and electronics go to special-care handover.</summary>

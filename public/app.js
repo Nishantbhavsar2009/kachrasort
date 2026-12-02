@@ -79,7 +79,9 @@ async function loadModelOnce() {
     ort.env.wasm.wasmPaths = { mjs: u("ort-wasm-simd-threaded.mjs"), wasm: u("ort-wasm-simd-threaded.wasm") }; ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = wasm;
     session = await ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ["wasm"] });
     $("bar").hidden = true; $("dl").hidden = true;
-    if (!pending) setStatus("Model ready (inference works). Everything runs on this device; no image leaves your browser.");
+    // Do not overwrite a message the user still needs (e.g. camera blocked) with "Model ready".
+    const prev = $("status").textContent;
+    if (!pending && (!prev || /^Starting|^Could not load the model/.test(prev))) setStatus("Model ready. Everything runs on this device; no image leaves your browser. Tap \u201cTry it\u201d, a sample, the camera or upload.");
     $("btn-snap").disabled = !stream;
     if (stream) setStatus("Model ready. Point the camera at one item and tap Classify frame.");
     if (pending) { const n = pending; pending = null; classify(n); }
@@ -97,6 +99,7 @@ function toTensor(canvas) {
   for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) f[c * n + i] = (d[i * 4 + c] / 255 - MEAN[c]) / STD[c];
   return new ort.Tensor("float32", f, [1, 3, SIZE, SIZE]);
 }
+const now = () => (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now());
 function softmax(l, T) { const m = Math.max(...l), e = Array.from(l, (x) => Math.exp((x - m) / T)), s = e.reduce((a, b) => a + b, 0); return e.map((x) => x / s); }
 // input = { src, w, h, isVideo, isSample }. Latest input wins if one arrives while another is running.
 async function classify(input) {
@@ -112,11 +115,11 @@ async function classify(input) {
     work.getContext("2d").drawImage(input.src, (input.w - s) / 2, (input.h - s) / 2, s, s, 0, 0, SIZE, SIZE);
     if (!input.isVideo) { const pv = $("preview"); pv.getContext("2d").drawImage(work, 0, 0); pv.hidden = false; $("video").hidden = true; setEmpty(false); }
     const prevCls = cur && cur.cls;
-    const out = await session.run({ input: toTensor(work) });
+    const t0 = now(), out = await session.run({ input: toTensor(work) }), ms = now() - t0;
     if (generation !== inputGeneration) return;
     const p = softmax(out.logits.data, card.temperature);
     const order = p.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]);
-    cur = { id, generation, cls: card.classes[order[0][1]], conf: order[0][0], second: card.classes[order[1][1]], conf2: order[1][0], isSample: !!input.isSample, logged: false };
+    cur = { id, generation, cls: card.classes[order[0][1]], conf: order[0][0], second: card.classes[order[1][1]], conf2: order[1][0], top: order.slice(0, 3).map(([v, i]) => ({ cls: card.classes[i], p: v })), ms, isSample: !!input.isSample, logged: false };
     showResult(cur);
     if (!input.isVideo || prevCls !== cur.cls) setStatus("Result: " + $("binname").textContent + " (" + $("itemname").textContent + ").");
     if (!input.isVideo) reveal();
@@ -132,6 +135,22 @@ function reveal() {
   if (st.top < 0 || bc.bottom > innerHeight) $("stage").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
 function setText(id, t) { $(id).textContent = t; }
+// "Why this answer": the model's top three classes with their (temperature-scaled) scores, then the rule step
+// that turns the top class into a stream, then the measured on-device inference time. All values are real.
+function renderWhy(r, unsure, info) {
+  const box = $("why"), pc = (x) => (x > 0 && x < 0.005 ? "<1%" : x < 1 && x > 0.995 ? ">99%" : Math.round(x * 100) + "%"); box.replaceChildren();
+  if (!r.top) { box.hidden = true; return; }
+  box.append(el("p", { text: "Why this answer: the model's top 3 guesses" }));
+  const ol = el("ol", { "aria-label": "Model's top 3 guesses" });
+  r.top.forEach((t) => ol.append(el("li", {}, [el("span", { text: rules.classes[t.cls].label }), el("span", { class: "track", "aria-hidden": "true" }, [el("span", { class: "fill", style: "width:" + Math.max(1, Math.round(t.p * 100)) + "%" })]), el("span", { class: "pct", text: pc(t.p) })])));
+  box.append(ol);
+  const stream = !unsure && rules.streams[info.stream];
+  box.append(el("p", { text: unsure ? `Top score ${pc(r.conf)} is below the ${pc(card.test_selective.threshold)} "not sure" bar, so no stream is suggested.`
+    : info.stream === "check" ? `Top class "${info.label}" is a mixed category, so the rules give a checklist instead of a bin.`
+    : `Top class "${info.label}" \u2192 rules.json maps it to ${stream.name}.` }));
+  if (typeof r.ms === "number") box.append(el("p", { class: "muted small", text: `Computed on this device in ${Math.max(1, Math.round(r.ms))} ms. The photo was not uploaded.` }));
+  box.hidden = false;
+}
 function showResult(r) {
   $("result").hidden = false; $("safety").open = false;
   const unsure = r.conf < card.test_selective.threshold, info = rules.classes[r.cls], bc = $("bincard");
@@ -141,12 +160,12 @@ function showResult(r) {
     setText("itemname", "Best guess: " + info.label + "?");
     setText("conf", `Confidence ${(r.conf * 100).toFixed(0)}% is below the ${(card.test_selective.threshold * 100).toFixed(0)}% bar, so KachraSort will not suggest a stream. Runner-up: ${rules.classes[r.second].label} (${(r.conf2 * 100).toFixed(0)}%).`);
     setText("tip", "Do not act on this guess. Try a closer shot of one item on a plain background, or check the item yourself with the safety checklist below, or ask your local body or waste collector.");
-    setText("harm", "A wrong guess can send sanitary or hazardous items into the wrong stream."); $("ask").hidden = true; $("logged").hidden = true; $("safety").open = true; return;
+    setText("harm", "A wrong guess can send sanitary or hazardous items into the wrong stream."); renderWhy(r, true, info); $("ask").hidden = true; $("logged").hidden = true; $("safety").open = true; return;
   }
   const st = rules.streams[info.stream]; r.answered = info.stream !== "check"; r.stream = info.stream;
   bc.style.background = st.colour; setText("binname", st.name); setText("binsub", st.bin);
   setText("itemname", info.label); setText("conf", `Model confidence ${(r.conf * 100).toFixed(0)}% (temperature-scaled; not a guarantee)`);
-  setText("tip", info.tip); setText("harm", info.harm);
+  setText("tip", info.tip); setText("harm", info.harm); renderWhy(r, false, info);
   if (info.stream === "check") $("safety").open = true;
   $("logged").hidden = true;
   const canLog = r.answered && !r.isSample;
@@ -208,6 +227,8 @@ $("live").addEventListener("change", (e) => {
   liveTimer = setInterval(() => { const v = $("video"); if (stream && v.videoWidth && !busy) snap(); }, 500);
 });
 $("btn-up").addEventListener("click", () => $("file").click());
+// One tap to the "wow" moment for judges and first-time visitors: a held-out test photo of a battery.
+$("btn-demo").addEventListener("click", async () => { if (stream || cameraRequest) { cameraRequest = false; stopCam(); } await classifyUrl("samples/battery_1.jpg", true); });
 $("file").addEventListener("change", async (e) => {
   const f = e.target.files[0]; if (!f) return;
   if (!f.type.startsWith("image/")) { setStatus("Please choose an image file.", true); return; }

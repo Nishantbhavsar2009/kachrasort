@@ -400,3 +400,24 @@ test("a superseded asynchronous offline check cannot overwrite the latest failur
   oldVerification.resolve(true); await oldCheck;
   assert.match(h.element("net").textContent, /offline setup failed/); assert.equal(h.element("btn-retry").hidden, false);
 });
+// The shared harness returns one stub per tag name; give created elements their own identity for text checks.
+const freshElements = (h) => h.run(`document.createElement = (tag) => ({ tag, children: [], style: {}, setAttribute() {}, append(...x) { this.children.push(...x); } })`);
+test("a result explains itself: top guesses with real scores, the rule step and measured on-device time", async () => {
+  const h = harness(); const runs = inference(h); freshElements(h);
+  const done = h.run('classifyUrl("item.jpg", false)'); const loaded = h.images[0].onload(); await tick();
+  runs[0].resolve(result); await loaded; await done;
+  const top = JSON.parse(h.run("JSON.stringify(cur.top)"));
+  assert.deepEqual(top.map((t) => t.cls), ["paper", "plastic"]);
+  assert.ok(top[0].p > 0.99 && Math.abs(top[0].p + top[1].p - 1) < 1e-9, "scores are the softmax probabilities");
+  assert.equal(typeof h.run("cur.ms"), "number");
+  const why = h.element("why"); assert.equal(why.hidden, false);
+  const texts = why.children.map((c) => c.textContent).join(" | ");
+  assert.match(texts, /rules\.json maps it to Dry/); assert.match(texts, /on this device in \d+ ms/);
+});
+test("an abstained result explains the not-sure bar instead of naming a stream", async () => {
+  const h = harness(); const runs = inference(h); freshElements(h);
+  const done = h.run('classifyUrl("item.jpg", false)'); const loaded = h.images[0].onload(); await tick();
+  runs[0].resolve({ logits: { data: [0.2, 0] } }); await loaded; await done;
+  const texts = h.element("why").children.map((c) => c.textContent).join(" | ");
+  assert.match(texts, /below the 80% "not sure" bar/); assert.doesNotMatch(texts, /maps it to/);
+});
