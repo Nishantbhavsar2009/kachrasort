@@ -6,7 +6,7 @@ import test from "node:test";
 
 const source = fs.readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const SCOPE = "https://example.test/kachrasort/";
-const SHELL = "kachrasort-v13", BIG = "kachrasort-big-1";
+const SHELL = "kachrasort-v14", BIG = "kachrasort-big-1";
 const BIG_FILES = { "model/kachrasort.onnx": 16849368, "vendor/ort/ort-wasm-simd-threaded.wasm": 14848852 };
 const absolute = (input) => new URL(typeof input === "string" ? input : input.url, SCOPE).href;
 const withoutSearch = (url) => { const u = new URL(url); u.search = ""; return u.href; };
@@ -68,7 +68,7 @@ test("install caches the complete shell and every sample, without downloading bi
   await w.lifecycle("install");
   const c = w.stores.get(SHELL);
   assert.ok(c, "installation uses the current shell version");
-  for (const path of ["./", "index.html", "style.css", "app.js", "rules.json", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "model/model_card.json", "model/external_check.json", "samples/index.json", "samples/a.jpg", "samples/b.jpg"]) assert.ok(c.has(absolute(path)), path);
+  for (const path of ["./", "index.html", "app.js", "rules.json", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "model/model_card.json", "model/external_check.json", "samples/index.json", "samples/a.jpg", "samples/b.jpg"]) assert.ok(c.has(absolute(path)), path);
   for (const path of Object.keys(BIG_FILES)) assert.ok(!w.fetched.includes(absolute(path)), path);
   assert.ok(w.self.skipped);
 });
@@ -194,7 +194,7 @@ for (const fail of ["sw.js", "app.js", "samples/a.jpg"]) {
 }
 
 test("repair refuses a newer served worker so an old version cannot cache newer shell files", async () => {
-  const w = worker({ servedWorker: source.replace('const V = "kachrasort-v13";', 'const V = "kachrasort-v14";'), seed: { [SHELL]: { "app.js": new Response("existing app") } } });
+  const w = worker({ servedWorker: source.replace('const V = "kachrasort-v14";', 'const V = "kachrasort-v15";'), seed: { [SHELL]: { "app.js": new Response("existing app") } } });
   const reply = await w.message("REPAIR_CACHE");
   assert.equal(reply?.ok, false);
   assert.match(reply.error, /version|update/i);

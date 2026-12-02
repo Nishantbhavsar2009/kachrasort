@@ -249,7 +249,7 @@ async function renderSamples() {
   try {
     const list = await fetch("samples/index.json").then((r) => r.json()), box = $("samples");
     list.forEach((s) => {
-      const b = el("button", { "aria-label": "Sample: " + s.cls }, [el("img", { src: "samples/" + s.file, alt: s.cls + " sample", loading: "lazy" }), el("span", { text: s.cls })]);
+      const b = el("button", { "aria-label": "Sample: " + s.cls }, [el("img", { src: "samples/" + s.file, alt: s.cls + " sample", loading: "lazy", decoding: "async", width: "240", height: "240" }), el("span", { text: s.cls })]);
       b.addEventListener("click", async () => { if (stream || cameraRequest) { cameraRequest = false; stopCam(); } await classifyUrl("samples/" + s.file, true); }); box.append(b);
     });
   } catch (e) { console.warn("no samples", e); }
@@ -284,12 +284,12 @@ function renderCard() {
   if (ext) box.append(el("p", { text: `External check on a DIFFERENT public dataset (${ext.dataset}; ${ext.n_material} single-material photos, app preprocessing, no tuning): top-1 ${pct(ext.material_top1)}, abstained on ${pct(ext.material_abstained)}, ${pct(ext.material_top1_when_answered)} right when it answered. Its ${ext.n_trash} "trash" photos were sent to the checklist or "Not sure" only ${pct(ext.trash_routed_to_checklist_or_unsure)} of the time: the rest were confidently called a material. The two datasets may share upstream sources, and these are still not household phone photos.` }));
   const t = el("table"), hr = el("tr"); ["class", "precision", "recall", "F1", "n"].forEach((h) => hr.append(el("th", { text: h }))); t.append(hr);
   c.classes.forEach((k) => { const p = c.per_class[k], r = el("tr"); [k, p.precision, p.recall, p["f1-score"], p.support].forEach((v, i) => r.append(el("td", { text: i && i < 4 ? v.toFixed(3) : String(v) }))); t.append(r); });
-  box.append(el("div", { class: "scroll" }, [t]));
+  box.append(el("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Per-class precision, recall and F1 (scrolls sideways)" }, [t]));
   box.append(el("h3", { text: "Confusion matrix (rows = true, columns = predicted)" }));
-  const m = el("table", { class: "cm" }), h2 = el("tr", {}, [el("th")]); c.classes.forEach((k) => h2.append(el("th", { text: k.slice(0, 4) }))); m.append(h2);
+  const m = el("table", { class: "cm" }), h2 = el("tr", {}, [el("th", {}, [el("span", { class: "sr", text: "True class" })])]); c.classes.forEach((k) => h2.append(el("th", { text: k.slice(0, 4) }))); m.append(h2);
   c.confusion_matrix.forEach((row, i) => { const tr = el("tr", {}, [el("th", { text: c.classes[i] })]); const tot = row.reduce((a, b) => a + b, 0) || 1;
     row.forEach((v, j) => tr.append(el("td", { text: v, style: `background:rgba(123,224,164,${(v / tot).toFixed(2)});color:${v / tot > 0.5 ? "#06210f" : "inherit"}` }))); m.append(tr); });
-  box.append(el("div", { class: "scroll" }, [m]));
+  box.append(el("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Confusion matrix (scrolls sideways)" }, [m]));
   box.append(el("p", { class: "muted small", text: "Caveat: the test photos come from the same public dataset (single items, mostly plain backgrounds). Accuracy on a messy real-world bin will be lower and has not been measured. Near-duplicate groups found by a perceptual hash were kept together; the hash cannot catch every related image." }));
 }
 

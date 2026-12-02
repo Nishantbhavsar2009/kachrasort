@@ -1,9 +1,9 @@
-const V = "kachrasort-v13";
+const V = "kachrasort-v14";
 // The page downloads these once. Cache names and byte sizes must match app.js;
 // bump BIG whenever either distributed binary changes.
 const BIG = "kachrasort-big-1";
 const BIG_FILES = { "model/kachrasort.onnx": 16849368, "vendor/ort/ort-wasm-simd-threaded.wasm": 14848852 };
-const CORE = ["./", "index.html", "style.css", "app.js", "rules.json", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "model/model_card.json", "model/external_check.json", "samples/index.json"];
+const CORE = ["./", "index.html", "app.js", "rules.json", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "model/model_card.json", "model/external_check.json", "samples/index.json"];
 // no-store avoids Chromium's in-memory HTTP-cache failures on large responses.
 const get = (u) => fetch(u, { cache: "no-store" });
 async function must(c, u) { const r = await get(u); if (!r.ok) throw new Error("cache fetch failed " + u + " " + r.status); await c.put(u, r); }

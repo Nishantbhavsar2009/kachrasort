@@ -9,7 +9,7 @@ const source = fs.readFileSync(new URL("../public/app.js", import.meta.url), "ut
 const href = "https://example.test/kachrasort/index.html";
 const absolute = (path) => new URL(path, href).href;
 const sizes = { "model/kachrasort.onnx": 16849368, "vendor/ort/ort-wasm-simd-threaded.wasm": 14848852 };
-const core = ["index.html", "app.js", "style.css", "rules.json", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "model/model_card.json", "model/external_check.json", "samples/index.json"];
+const core = ["index.html", "app.js", "rules.json", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "model/model_card.json", "model/external_check.json", "samples/index.json"];
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 function deferred() { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; }
 function response(size = 1, json) { return { ok: true, headers: { get: () => "application/octet-stream" }, arrayBuffer: async () => new ArrayBuffer(size), json: async () => json, clone() { return this; } }; }
