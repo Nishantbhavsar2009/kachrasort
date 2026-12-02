@@ -5,6 +5,7 @@ process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = "1";   // lets us co
 const { chromium, devices } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fileURLToPath } from "node:url";   // decodes %20 so the suite runs from a folder with spaces
 const base = (process.argv[2] || "http://localhost:8080/").replace(/\/?$/, "/");
 const STREAM = { battery: "Special care waste", biological: "Wet waste", cardboard: "Dry waste", clothes: "Dry waste", glass: "Dry waste", metal: "Dry waste", paper: "Dry waste", plastic: "Dry waste", shoes: "Dry waste" };
 const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] }); const ctx = await b.newContext({ permissions: ["camera"] }); const p = await ctx.newPage(); const errs = [];
@@ -38,16 +39,24 @@ await t("trash samples (diaper / toothbrush) never get ordinary dry advice", asy
 });
 await t("upload: log once, double-click does not duplicate, abstained/ sample never logged", async () => {
   await p.evaluate(() => localStorage.clear());
-  await p.setInputFiles("#file", path.resolve(new URL("../public/samples/biological_1.jpg", import.meta.url).pathname)); await waitResult();
+  await p.setInputFiles("#file", path.resolve(fileURLToPath(new URL("../public/samples/biological_1.jpg", import.meta.url)))); await waitResult();
   assert.equal(await visible("#ask"), true);
   await p.evaluate(() => { const b = document.querySelector('.askbtns button[data-s="wet"]'); b.click(); b.click(); b.click(); });
   const n = await p.evaluate(() => JSON.parse(localStorage.getItem("kachrasort.log2") || "[]").length);
   assert.equal(n, 1, "log entries " + n); assert.equal(await visible("#ask"), false);
 });
+await t("one-tap demo button answers with a visible 'why' panel (top guesses, rule step, on-device time)", async () => {
+  await p.click("#btn-demo"); await waitResult();
+  assert.equal((await p.textContent("#binname")).trim(), "Special care waste");
+  assert.equal(await visible("#why"), true);
+  const why = await p.textContent("#why");
+  assert.match(why, /top 3 guesses/); assert.match(why, /maps it to Special care waste/); assert.match(why, /on this device in \d+ ms/);
+  assert.equal(await p.locator("#why li").count(), 3);
+});
 await t("failed inference clears previous advice", async () => {
   await clickSample("battery_1.jpg"); assert.equal((await p.textContent("#binname")).trim(), "Special care waste");
   await p.evaluate(() => { window.__run = session.run; session.run = async () => { throw new Error("forced"); }; });
-  await p.setInputFiles("#file", path.resolve(new URL("../public/samples/paper_1.jpg", import.meta.url).pathname));
+  await p.setInputFiles("#file", path.resolve(fileURLToPath(new URL("../public/samples/paper_1.jpg", import.meta.url))));
   await p.waitForFunction(() => document.getElementById("status").textContent.startsWith("Could not classify"));
   assert.equal(await visible("#result"), false, "stale result still visible");
   await p.evaluate(() => { session.run = window.__run; });
@@ -102,7 +111,7 @@ await t("Live mode: tick stays on, inference repeats, untick / leaving Scan stop
 });
 await t("mobile 360px: practice buttons do not overflow", async () => {
   await p.setViewportSize({ width: 360, height: 800 });
-  await p.setInputFiles("#file", path.resolve(new URL("../public/samples/paper_1.jpg", import.meta.url).pathname)); await waitResult();
+  await p.setInputFiles("#file", path.resolve(fileURLToPath(new URL("../public/samples/paper_1.jpg", import.meta.url)))); await waitResult();
   if (await visible("#ask")) { const over = await p.evaluate(() => { const b = [...document.querySelectorAll(".askbtns button")]; return Math.max(...b.map((x) => x.getBoundingClientRect().right)) - document.documentElement.clientWidth; }); assert.ok(over <= 0, "overflow px " + over); }
   await p.setViewportSize({ width: 1280, height: 900 });
 });
