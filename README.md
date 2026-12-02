@@ -3,7 +3,9 @@
 **Live demo: https://kachrasort.vercel.app** (no sign-up). Tap **"Try it: a battery photo"**, any of the 20 sample photos, the camera, or upload a photo.
 Arbiter Hacks V1, Theme track "Rethinking Waste". Built with Claude Code and Codex: AI assisted implementation and review; what was actually tested, and what still needs a human, is recorded below and in `CODEX_CHANGES.md`.
 
-![screenshot](docs/screenshot.png)
+![One tap on "Try it: a battery photo" on the live site: the photo is classified in the browser as Special care waste, with the top-3 guesses and the rule step](docs/hero.gif)
+
+*8-second clip of the live site in headless Chromium (bundled held-out sample, not a phone camera).*
 
 ## The problem
 India's Solid Waste Management Rules, 2026 ask every household to separate waste at source into four streams: wet, dry, sanitary and special care. That decision happens at the bin, in a few seconds. Food in the dry stream spoils recoverable paper and plastic; a battery in ordinary waste is a fire and toxics risk. KachraSort gives an answer at that moment, on the phone, without uploading the photo.
@@ -31,7 +33,7 @@ A browser-only prototype for **10 dataset classes**: battery, biological, cardbo
 **Sanitary waste, medicines, bulbs and general e-waste are manual checks, not recognised model classes.** They can be confidently misclassified as an ordinary material. Every result therefore carries a safety check. Mixed “trash” and low-confidence results give a checklist with no categorical stream; the checklist is not proof that an item was recognised safely. Guidance does not certify recyclability or local collection acceptance.
 
 ## Deployment status
-The live site is deployed from this repository's `master` branch with `vercel --prod --yes` (static files in `public/`). On 2 December 2026 the live site was checked against the latest commit: its files match and it serves service-worker shell `kachrasort-v13`. Earlier text in this README said review changes were "local and not deployed"; that is no longer true and was removed.
+The live site is deployed from this repository's `master` branch with `vercel --prod --yes` (static files in `public/`). On 2 December 2026 the live site was checked against the latest commit: its files match and it serves service-worker shell `kachrasort-v14` (redeployed the same night after an accessibility/performance pass; the 15-test browser suite passed on the live URL). Earlier text in this README said review changes were "local and not deployed"; that is no longer true and was removed.
 
 ---
 
@@ -113,11 +115,12 @@ This is a future-run recipe, **not work performed during this review fix** and n
 ```bash
 node tests/app.test.mjs
 node tests/sw.test.mjs
+node tests/static.test.mjs   # stream-colour contrast, nav landmark, inline CSS, precached files exist
 # In a separate terminal: cd public && python3 -m http.server 8080
 node tests/smoke.mjs http://localhost:8080/
 ```
 
-The browser suite needs Playwright and its Chromium browser. It can reuse an existing installation with `PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs node tests/smoke.mjs http://localhost:8080/`; otherwise provision Playwright separately. There is no application npm dependency or build step. The unit suites cover input/result association and service-worker cache isolation, completeness, failed-update retention and retry scope. The browser suite exercises all 20 samples, safety and abstention, practice-log exclusions, Live with a fake camera, rapid input switches, cache failures/retry, offline reload and mobile viewport layouts. Read `CODEX_CHANGES.md` for actual results and execution blockers for this revision. Browser emulation and fake-camera tests do not establish physical-phone, Safari or household-image results.
+The browser suite needs Playwright and its Chromium browser. It can reuse an existing installation with `PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs node tests/smoke.mjs http://localhost:8080/`; otherwise provision Playwright separately. There is no application npm dependency or build step. The unit suites cover static accessibility checks, input/result association and service-worker cache isolation, completeness, failed-update retention and retry scope. The browser suite exercises all 20 samples, safety and abstention, practice-log exclusions, Live with a fake camera, rapid input switches, cache failures/retry, offline reload and mobile viewport layouts. Read `CODEX_CHANGES.md` for actual results and execution blockers for this revision. Browser emulation and fake-camera tests do not establish physical-phone, Safari or household-image results.
 
 Historical independent reviews are preserved in `docs/REVIEW.md` and `docs/REVIEW2.md`; they are not a fresh review of these fixes. An [unfilled human evaluation template](docs/HUMAN_EVALUATION_TEMPLATE.md) accompany this revision.
 
