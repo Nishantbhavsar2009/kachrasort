@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>KachraSort - which bin does this go in?</title>
-<meta name="description" content="Point your phone at a waste item and see which bin it goes in under India's Solid Waste Management Rules 2026. Runs fully in your browser, works offline.">
+<meta name="description" content="On-device suggestions for supported waste classes, with manual sanitary and special-care checks. Offline use requires the offline-ready indicator.">
 <meta name="theme-color" content="#0f2b1d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta property="og:title" content="KachraSort - which bin does this go in?">
-<meta property="og:description" content="Point your phone at a waste item: an on-device AI suggests the waste stream under India's SWM Rules 2026, with a safety check. No server, works offline.">
+<meta property="og:description" content="On-device suggestions for supported waste classes, plus manual safety checks. No image-upload server; offline use after offline-ready.">
 <meta property="og:image" content="https://kachrasort.vercel.app/og.png">
 <meta property="og:url" content="https://kachrasort.vercel.app/">
 <meta property="og:type" content="website">
@@ -104,12 +104,12 @@
   <h3>Limits you should know about</h3>
   <ul>
     <li>Guidance is paraphrased and simplified from the national Solid Waste Management Rules, 2026 (four streams: wet, dry, sanitary, special care). It is not legal advice. Cities differ on colours, pickup days and what is accepted. Follow your local body.</li>
-    <li>The model was trained on photos of single items, mostly on plain backgrounds. Expect lower accuracy on cluttered, dark or partly hidden items. When it is unsure it says so instead of guessing.</li>
+    <li>It suggests wet, dry or battery handover for supported classes; sanitary and other special-care items require manual checks. The model was trained on photos of single items, mostly on plain backgrounds. Expect lower accuracy on cluttered, dark or partly hidden items. When it is unsure it says so instead of guessing.</li>
     <li>It cannot recognise sanitary waste, medicines, general e-waste or multi-layer packaging. Its "mixed" class and low-confidence results get a safety checklist instead of a bin, and every result carries a safety check.</li>
     <li id="notcov"></li>
     <li>Nothing is uploaded. The camera frames and photos stay in your browser. There is no server and no account.</li>
   </ul>
-  <p class="muted small">Dataset: omasteam/waste-garbage-management-dataset on Hugging Face (MIT licence; credited to Suman Kunwar / D.Waste.app). Inference: ONNX Runtime Web (MIT). Built with Claude Code and Codex; the team reviewed, directed and tested all code.</p>
+  <p class="muted small">Dataset: omasteam/waste-garbage-management-dataset on Hugging Face (MIT licence; credited to Suman Kunwar / D.Waste.app). Inference: ONNX Runtime Web (MIT). Built with Claude Code and Codex. Automated checks and remaining manual verification are documented in the repository.</p>
 </section>
 </main>
 

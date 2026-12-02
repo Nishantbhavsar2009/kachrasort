@@ -1,0 +1,394 @@
+{
+  "schema_version": 1,
+  "recorded_on": "2026-12-02",
+  "scope": "Existing local artifacts only. No training, evaluation inference, dataset retrieval, or deployment performed to create this manifest. ../ paths are read-only local evidence, not repository-distributed data.",
+  "provenance": {
+    "dataset": "omasteam/waste-garbage-management-dataset",
+    "dataset_card_revision": "1022529d853bd0b86025876e3c2daee5d2357235",
+    "dataset_card_revision_evidence": "../kachrasort_data/.cache/huggingface/download/README.md.metadata",
+    "historical_training_parquet_revision": null,
+    "historical_training_parquet_revision_note": "Download script used the unpinned Hugging Face parquet API. Cached dataset card and battery download metadata establish a card/source checkout revision, not the converted parquet revision used for training. Content hashes identify available files only.",
+    "external_dataset": "dmedhi/garbage-image-classification-detection",
+    "external_parquet_revision": null,
+    "external_parquet_revision_note": "No pinned download metadata found; hash of existing validation parquet recorded.",
+    "checkpoint_source": "torchvision MobileNet_V3_Large_Weights.IMAGENET1K_V2; filename mobilenet_v3_large-5c1a4163.pth (from script and local cache)",
+    "historic_training_environment": "Not captured as a lockfile at training time; current existing .venv verified below is evidence of installed packages only, not proof every version was used for the original run."
+  },
+  "verified_local_environment": {
+    "python": "3.12.13",
+    "implementation": "CPython",
+    "platform": "macOS-27.0-arm64-arm-64bit",
+    "packages": {
+      "torch": "2.10.0",
+      "torchvision": "0.25.0",
+      "onnx": "1.23.2",
+      "onnxruntime": "1.32.0",
+      "scikit-learn": "1.9.1",
+      "numpy": "2.5.5",
+      "Pillow": "13.0.0",
+      "pyarrow": "26.0.1",
+      "onnxscript": "0.7.2"
+    },
+    "onnxruntime_web": {
+      "version": "1.31.1",
+      "evidence": "Vendored ort.min.js header and byte comparison of all three runtime artifacts against the existing npm tarball; see runtime_package below."
+    }
+  },
+  "split": {
+    "classes": [
+      "battery",
+      "biological",
+      "cardboard",
+      "clothes",
+      "glass",
+      "metal",
+      "paper",
+      "plastic",
+      "shoes",
+      "trash"
+    ],
+    "seed": 42,
+    "image_count": 19762,
+    "counts": {
+      "train": 13679,
+      "val": 3023,
+      "test": 3060
+    },
+    "per_class_counts": {
+      "train": {
+        "battery": 567,
+        "biological": 606,
+        "cardboard": 1188,
+        "clothes": 3729,
+        "glass": 2391,
+        "metal": 610,
+        "paper": 1086,
+        "plastic": 1494,
+        "shoes": 1292,
+        "trash": 716
+      },
+      "val": {
+        "battery": 185,
+        "biological": 196,
+        "cardboard": 319,
+        "clothes": 799,
+        "glass": 491,
+        "metal": 205,
+        "paper": 298,
+        "plastic": 149,
+        "shoes": 342,
+        "trash": 39
+      },
+      "test": {
+        "battery": 192,
+        "biological": 195,
+        "cardboard": 318,
+        "clothes": 799,
+        "glass": 179,
+        "metal": 205,
+        "paper": 296,
+        "plastic": 341,
+        "shoes": 343,
+        "trash": 192
+      }
+    },
+    "group_count": 18161,
+    "groups_crossing_splits": 0,
+    "test_prediction_indices_match_split": true,
+    "preprocess": "cache: squash RGB to 240x240 bilinear, then evaluation resize to 224; browser: centre-crop to square then resize to 224. These are not equivalent."
+  },
+  "artifacts": [
+    {
+      "path": "public/model/kachrasort.onnx",
+      "bytes": 16849368,
+      "sha256": "61faf9fa9333bb28ed87189adf5cb275261f79acfef2d68a20cb05285c8e1952"
+    },
+    {
+      "path": "public/model/model_card.json",
+      "bytes": 3137,
+      "sha256": "af35de48038d23d96ab84c028e658f8eafbb4b769d86f8303774354e21c6abca"
+    },
+    {
+      "path": "public/samples/index.json",
+      "bytes": 1042,
+      "sha256": "0c4642e31fa6e087ee3da7dbcea097a4bfd674d32cf542b871b05d2c02b476be"
+    },
+    {
+      "path": "docs/external_check.json",
+      "bytes": 549,
+      "sha256": "2b0d3844a64f076fb2d3e5eb214a27440d73e0c63e035192258efaed621b4b5b"
+    },
+    {
+      "path": "public/vendor/ort/ort-wasm-simd-threaded.mjs",
+      "bytes": 24738,
+      "sha256": "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3"
+    },
+    {
+      "path": "public/vendor/ort/ort-wasm-simd-threaded.wasm",
+      "bytes": 14848852,
+      "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+    },
+    {
+      "path": "public/vendor/ort/ort.min.js",
+      "bytes": 371810,
+      "sha256": "cb76ed9827dd1f2c96fcf902f04aa5a8eb0958b7c6bf8a244b362d06e9104797"
+    },
+    {
+      "path": "../kachrasort_data/cache/index.json",
+      "bytes": 571097,
+      "sha256": "151f5c27a44a1fb23a0a6a2e30871221126bd400082dde20cdcf385d158142f2"
+    },
+    {
+      "path": "../kachrasort_data/out/test_preds.json",
+      "bytes": 89708,
+      "sha256": "c2d33fb10f07aaa2abffa7797ca16443e8bfd1fd355503111d0ed9d908616c5c"
+    },
+    {
+      "path": "../kachrasort_data/parquet/train_0.parquet",
+      "bytes": 502048537,
+      "sha256": "301e0ca87e6755ed40cd6a355cb9c82ea8d1d08107768c82005c472476759020"
+    },
+    {
+      "path": "../kachrasort_data/parquet/train_1.parquet",
+      "bytes": 283717435,
+      "sha256": "db776a78d1787297fa459c06aef1b4b18cd25d7db352c066e46c3cd2f0174a20"
+    },
+    {
+      "path": "../kachrasort_data/ood/validation.parquet",
+      "bytes": 15660597,
+      "sha256": "c13f6880ed2d1e9d52c21cccc8ed02e95777cc16218ac8456fad104ba487bc12"
+    },
+    {
+      "path": "../kachrasort_data/README.md",
+      "bytes": 3476,
+      "sha256": "55a114af855d2303923137108f36f2db77e9a6ce497a95f0bba993920486d83a"
+    },
+    {
+      "path": "../kachrasort_data/.cache/huggingface/download/README.md.metadata",
+      "bytes": 101,
+      "sha256": "4091bbe678358b2222acff3e4be0ffc413ea4466bcd327100fee4f9985faf45e"
+    }
+  ],
+  "samples": [
+    {
+      "path": "public/samples/battery_1.jpg",
+      "bytes": 9885,
+      "sha256": "f70e7f52e05b898bab7e3483106e0dffd8836f7654492693f7ba6b689777a760",
+      "class": "battery",
+      "cache_index": 590,
+      "source_id": "train_0/590",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/battery_2.jpg",
+      "bytes": 10143,
+      "sha256": "771589b25159457f64c4f334145cfb5fb926560e2c33077b2aff291e087f7eec",
+      "class": "battery",
+      "cache_index": 877,
+      "source_id": "train_0/877",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/biological_1.jpg",
+      "bytes": 14478,
+      "sha256": "27cb8af4329f6f32fb7ff153cc5dc79e7ed571a742c50c8b3f2d45ffa72db044",
+      "class": "biological",
+      "cache_index": 1490,
+      "source_id": "train_0/1490",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/biological_2.jpg",
+      "bytes": 15136,
+      "sha256": "37898067eae847006187225dddd8be22eff055e5e928d2f41b629dab7ac35df5",
+      "class": "biological",
+      "cache_index": 1805,
+      "source_id": "train_0/1805",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/cardboard_1.jpg",
+      "bytes": 9247,
+      "sha256": "99b7958dd3b42d5509fe834534415859591ad7dda507132f753ce58f53ec48de",
+      "class": "cardboard",
+      "cache_index": 2386,
+      "source_id": "train_0/2386",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/cardboard_2.jpg",
+      "bytes": 10043,
+      "sha256": "0757d15e3833da3813cf4620caaa41124a60ad91096fa057962ed031261a4e70",
+      "class": "cardboard",
+      "cache_index": 3486,
+      "source_id": "train_0/3486",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/clothes_1.jpg",
+      "bytes": 13320,
+      "sha256": "8789b318e092d466def49176b02f7b6388b1c0c4e10c85449bc41933168f2689",
+      "class": "clothes",
+      "cache_index": 5367,
+      "source_id": "train_0/5367",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/clothes_2.jpg",
+      "bytes": 10569,
+      "sha256": "2e6cd3dbf6f93bd603ef1f0c8dd5487ef908af7ac8875637f586f95f0fcf25ac",
+      "class": "clothes",
+      "cache_index": 5435,
+      "source_id": "train_0/5435",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/glass_1.jpg",
+      "bytes": 9573,
+      "sha256": "cb1f0b3f57ac758183144b4e3335b4579b6f75826cec945687154e3ca4ebf5e6",
+      "class": "glass",
+      "cache_index": 9093,
+      "source_id": "train_0/9093",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/glass_2.jpg",
+      "bytes": 7354,
+      "sha256": "09ac7b539b8730a76aa60951d7dd5d73defa1b41ac2cd897ca06cbc2cefae661",
+      "class": "glass",
+      "cache_index": 11861,
+      "source_id": "train_0/11861",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/metal_1.jpg",
+      "bytes": 12411,
+      "sha256": "dc36b98027c13245fb6e40f61b43468f4f57c208334ef16056d6fc840de54342",
+      "class": "metal",
+      "cache_index": 12282,
+      "source_id": "train_0/12282",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/metal_2.jpg",
+      "bytes": 5575,
+      "sha256": "2835f5f2510bfbc783b0b2fc0c3e1be460a127bf05aa61bc0f9e7bf9bd68a362",
+      "class": "metal",
+      "cache_index": 13011,
+      "source_id": "train_0/13011",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/paper_1.jpg",
+      "bytes": 7759,
+      "sha256": "de6bd8f8009f25e32069f59f27e15cf4dd52fc23853eb54941342be1abb4f496",
+      "class": "paper",
+      "cache_index": 13371,
+      "source_id": "train_0/13371",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/paper_2.jpg",
+      "bytes": 19049,
+      "sha256": "2167425e8b96972769b3fca13d64a772867718ea9b7ab93f0f31cc5a7ee08fc4",
+      "class": "paper",
+      "cache_index": 13910,
+      "source_id": "train_0/13910",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/plastic_1.jpg",
+      "bytes": 6421,
+      "sha256": "3906fc683c6f1129c35e3c72b101f0b5fe25074969749c903eaf870aa36bb07e",
+      "class": "plastic",
+      "cache_index": 15485,
+      "source_id": "train_1/15485",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/plastic_2.jpg",
+      "bytes": 8947,
+      "sha256": "205d84dac7d1355e256d98332d4a2b6d25f7eea1ee326cd96228867c72b8cb3c",
+      "class": "plastic",
+      "cache_index": 15557,
+      "source_id": "train_1/15557",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/shoes_1.jpg",
+      "bytes": 9912,
+      "sha256": "484b7fd649287545843016b1b0b753ac19857c2306fae544918624cd4f94af7a",
+      "class": "shoes",
+      "cache_index": 17408,
+      "source_id": "train_1/17408",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/shoes_2.jpg",
+      "bytes": 13759,
+      "sha256": "4c89f0162fdad8bf478518b527985c3eb18923d9d608d71d0467bb3c088013ee",
+      "class": "shoes",
+      "cache_index": 18327,
+      "source_id": "train_1/18327",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/trash_1.jpg",
+      "bytes": 10486,
+      "sha256": "70d2d8f9923508e9f11402226eb65dc16c0bbcf35381d66b847b2d11dd02abd2",
+      "class": "trash",
+      "cache_index": 19233,
+      "source_id": "train_1/19233",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    },
+    {
+      "path": "public/samples/trash_2.jpg",
+      "bytes": 4653,
+      "sha256": "2d663268177f2dd8a98d503b74e88107397165cda6d1ea0930a100a10ad78eda",
+      "class": "trash",
+      "cache_index": 19271,
+      "source_id": "train_1/19271",
+      "split": "test",
+      "selection": "training/04_samples.py; NumPy default_rng seed 7; JPEG quality 85; byte match verified"
+    }
+  ],
+  "runtime_package": {
+    "name": "onnxruntime-web",
+    "version": "1.31.1",
+    "source_url": "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.31.1.tgz",
+    "cached_tarball_integrity": "sha512-5GeH+bWQ+HxM10z7erGlsWqryrwMbSvm/1tkIsKTT48g0fI19VXVVC435t4t7VsPdSQeS7NmuZPXrQ73k82URw==",
+    "license": "MIT",
+    "distributed_files_match_cached_tarball": {
+      "ort-wasm-simd-threaded.wasm": true,
+      "ort-wasm-simd-threaded.mjs": true,
+      "ort.min.js": true
+    },
+    "notice_limitation": "The cached onnxruntime-web tarball contains no LICENSE or ThirdPartyNotices file. MIT text copied from installed Microsoft ONNX Runtime LICENSE; embedded Google Apache-2.0 notices preserved in ort.min.js. Exact 1.31.1 upstream full transitive notice could not be verified in this environment."
+  },
+  "pretrained_checkpoint": {
+    "cache_filename": "mobilenet_v3_large-5c1a4163.pth",
+    "bytes": 22132113,
+    "sha256": "5c1a416349c4cf298f2a6a5e2600ed0ee55e604713578f5e74e6bc8bcaef7997",
+    "upstream_url": "https://download.pytorch.org/models/mobilenet_v3_large-5c1a4163.pth",
+    "note": "Existing cache only; not redistributed; confirms identity of available cache, not independent proof of original fine-tuning inputs."
+  }
+}

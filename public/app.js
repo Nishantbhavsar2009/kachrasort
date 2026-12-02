@@ -1,8 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225], SIZE = 224;
-const OFFLINE_ASSETS = ["index.html", "app.js", "style.css", "rules.json", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "vendor/ort/ort-wasm-simd-threaded.wasm", "model/kachrasort.onnx", "model/model_card.json", "model/external_check.json", "samples/index.json"];
-let session = null, card = null, ext = null, rules = null, busy = false, pending = null, stream = null, liveTimer = null, cur = null, seq = 0, swReg = null;
+let session = null, card = null, ext = null, rules = null, busy = false, pending = null, stream = null, liveTimer = null, cur = null, seq = 0, swReg = null, inputGeneration = 0;
 const work = document.createElement("canvas"); work.width = work.height = SIZE;
 
 // ---------- tabs ----------
@@ -39,7 +38,16 @@ function showProgress() {
 }
 async function bigAsset(path) {
   const url = new URL(path, location.href).href;
-  if ("caches" in window) { try { const hit = await caches.match(url); if (hit) { got[path] = BIG_FILES[path]; return await hit.arrayBuffer(); } } catch {} }
+  if ("caches" in window) {
+    try {
+      const c = await caches.open(BIG), hit = await c.match(url);
+      if (hit && hit.ok) {
+        const buf = await hit.arrayBuffer();
+        if (buf.byteLength === BIG_FILES[path]) { got[path] = buf.byteLength; return buf; }
+        await c.delete(url);
+      }
+    } catch (e) { console.warn("could not read cached asset", path, e); }
+  }
   // no-store: avoids Chromium incognito in-memory HTTP cache write failures on big files (ERR_CACHE_WRITE_FAILURE)
   const r = await fetch(url, { cache: "no-store" });
   if (!r.ok) throw new Error(path + " HTTP " + r.status);
@@ -74,13 +82,13 @@ async function loadModelOnce() {
     if (!pending) setStatus("Model ready (inference works). Everything runs on this device; no image leaves your browser.");
     $("btn-snap").disabled = !stream;
     if (stream) setStatus("Model ready. Point the camera at one item and tap Classify frame.");
-    if ("caches" in window) caches.keys().then((ks) => ks.filter((k) => k.startsWith("kachrasort-big-") && k !== BIG).forEach((k) => caches.delete(k))).catch(() => {});
     if (pending) { const n = pending; pending = null; classify(n); }
   } catch (e) { console.error(e); $("bar").hidden = true; $("dl").hidden = true; setStatus("Could not load the model (" + e.message + "). Check your connection, then tap Retry.", true); $("btn-model-retry").hidden = false; }
 }
 
 // ---------- state helpers ----------
 function clearResult() { cur = null; $("result").hidden = true; $("logged").hidden = true; $("ask").hidden = true; }
+function beginInput() { inputGeneration++; pending = null; clearResult(); return inputGeneration; }
 function showBusy() { clearResult(); setStatus("Classifying..."); }
 
 // ---------- inference ----------
@@ -92,6 +100,9 @@ function toTensor(canvas) {
 function softmax(l, T) { const m = Math.max(...l), e = Array.from(l, (x) => Math.exp((x - m) / T)), s = e.reduce((a, b) => a + b, 0); return e.map((x) => x / s); }
 // input = { src, w, h, isVideo, isSample }. Latest input wins if one arrives while another is running.
 async function classify(input) {
+  const generation = input.generation ?? inputGeneration;
+  input = { ...input, generation };
+  if (generation !== inputGeneration) return;
   if (!session) { pending = input; if (!input.isVideo) { clearResult(); setStatus("Got it. This photo will be classified as soon as the model finishes downloading..."); } return; }
   if (busy) { pending = input; return; }
   busy = true; const id = ++seq;
@@ -102,13 +113,14 @@ async function classify(input) {
     if (!input.isVideo) { const pv = $("preview"); pv.getContext("2d").drawImage(work, 0, 0); pv.hidden = false; $("video").hidden = true; setEmpty(false); }
     const prevCls = cur && cur.cls;
     const out = await session.run({ input: toTensor(work) });
+    if (generation !== inputGeneration) return;
     const p = softmax(out.logits.data, card.temperature);
     const order = p.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]);
-    cur = { id, cls: card.classes[order[0][1]], conf: order[0][0], second: card.classes[order[1][1]], conf2: order[1][0], isSample: !!input.isSample, logged: false };
+    cur = { id, generation, cls: card.classes[order[0][1]], conf: order[0][0], second: card.classes[order[1][1]], conf2: order[1][0], isSample: !!input.isSample, logged: false };
     showResult(cur);
     if (!input.isVideo || prevCls !== cur.cls) setStatus("Result: " + $("binname").textContent + " (" + $("itemname").textContent + ").");
     if (!input.isVideo) reveal();
-  } catch (e) { console.error(e); clearResult(); setStatus("Could not classify this image: " + e.message + ". No advice is shown.", true); }
+  } catch (e) { if (generation !== inputGeneration) return; console.error(e); clearResult(); setStatus("Could not classify this image: " + e.message + ". No advice is shown.", true); }
   finally { busy = false; if (pending) { const n = pending; pending = null; classify(n); } }
 }
 
@@ -143,7 +155,7 @@ function showResult(r) {
 }
 document.querySelectorAll(".askbtns button").forEach((b) => b.addEventListener("click", () => {
   const r = cur;
-  if (!r || !r.answered || r.isSample || r.logged) return;      // guards: abstained, sample, already logged
+  if (!r || r.generation !== inputGeneration || !r.answered || r.isSample || r.logged) return;      // guards: abstained, sample, already logged
   r.logged = true; $("ask").hidden = true; stopLive();
   const info = rules.classes[r.cls], mine = b.dataset.s;
   const entry = { t: Date.now(), item: info.label, mine, suggested: r.stream };
@@ -156,7 +168,7 @@ document.querySelectorAll(".askbtns button").forEach((b) => b.addEventListener("
 // ---------- input: camera / upload / samples ----------
 function stopLive() { clearInterval(liveTimer); liveTimer = null; $("live").checked = false; }
 function camUi(on) { $("btn-snap").hidden = !on; $("live-wrap").hidden = !on; $("btn-snap").disabled = !on || !session; $("btn-cam").textContent = on ? "Stop camera" : "Start camera"; }
-function stopCam() { stopLive(); if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; $("video").hidden = true; camUi(false); if ($("preview").hidden) setEmpty(true); }
+function stopCam() { beginInput(); stopLive(); if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; $("video").hidden = true; camUi(false); if ($("preview").hidden) setEmpty(true); }
 const CAM_ERR = {
   NotAllowedError: "Camera permission was blocked. To use it, allow the camera for this site in your browser settings and tap Start camera again. Meanwhile, Upload photo or a sample works without it.",
   SecurityError: "The browser blocked the camera on this page. Upload photo or a sample works without it.",
@@ -165,44 +177,59 @@ const CAM_ERR = {
   NotSupportedError: "This browser could not open the camera here. Use Upload photo (it can open your phone camera app) or tap a sample.",
   NotReadableError: "The camera is busy (another app may be using it). Close that app and try again, or use Upload photo.",
 };
+let cameraRequest = false;
 $("btn-cam").addEventListener("click", async () => {
-  if (stream) { stopCam(); return; }
+  if (stream || cameraRequest) { cameraRequest = false; stopCam(); return; }
+  const generation = beginInput();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setStatus("This browser cannot open the camera here. Use Upload photo (your phone's camera app) or tap a sample.", true); return; }
+  cameraRequest = true;
+  let acquired = null;
   try {
     setStatus("Asking for camera permission...");
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 960 } }, audio: false });
-    const v = $("video"); v.srcObject = stream; await v.play(); clearResult();
+    acquired = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 960 } }, audio: false });
+    if (generation !== inputGeneration) { acquired.getTracks().forEach((t) => t.stop()); return; }
+    stream = acquired;
+    const v = $("video"); v.srcObject = stream; await v.play();
+    if (generation !== inputGeneration) { acquired.getTracks().forEach((t) => t.stop()); return; }
     v.hidden = false; $("preview").hidden = true; setEmpty(false); camUi(true);
     setStatus(session ? "Camera on. Point it at one item and tap Classify frame, or tick Live mode." : "Camera on. The model is still downloading; Classify frame unlocks when it is ready.");
-  } catch (e) { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; camUi(false); setStatus(CAM_ERR[e && e.name] || "Camera not available (" + ((e && e.name) || "error") + "). Use Upload photo or a sample instead.", true); }
+  } catch (e) {
+    if (acquired) acquired.getTracks().forEach((t) => t.stop());
+    if (generation !== inputGeneration) return;
+    stream = null; camUi(false); setStatus(CAM_ERR[e && e.name] || "Camera not available (" + ((e && e.name) || "error") + "). Use Upload photo or a sample instead.", true);
+  } finally { if (generation === inputGeneration) cameraRequest = false; }
 });
-const snap = () => { const v = $("video"); if (stream && v.videoWidth) { clearResult(); classify({ src: v, w: v.videoWidth, h: v.videoHeight, isVideo: true }); } };
+const snap = () => { const v = $("video"); if (stream && v.videoWidth) { const generation = beginInput(); classify({ src: v, w: v.videoWidth, h: v.videoHeight, isVideo: true, generation }); } };
 $("btn-snap").addEventListener("click", snap);
 $("live").addEventListener("change", (e) => {
   const want = e.target.checked; clearInterval(liveTimer); liveTimer = null;   // do not call stopLive(): it would untick the box we just ticked
   if (!want) return;
   if (!stream) { e.target.checked = false; setStatus("Start the camera first.", true); return; }
-  liveTimer = setInterval(() => { const v = $("video"); if (stream && v.videoWidth && !busy) classify({ src: v, w: v.videoWidth, h: v.videoHeight, isVideo: true }); }, 500);
+  liveTimer = setInterval(() => { const v = $("video"); if (stream && v.videoWidth && !busy) snap(); }, 500);
 });
 $("btn-up").addEventListener("click", () => $("file").click());
 $("file").addEventListener("change", async (e) => {
   const f = e.target.files[0]; if (!f) return;
   if (!f.type.startsWith("image/")) { setStatus("Please choose an image file.", true); return; }
-  if (stream) stopCam();
+  if (stream || cameraRequest) { cameraRequest = false; stopCam(); }
   const url = URL.createObjectURL(f);
   try { await classifyUrl(url, false); } finally { URL.revokeObjectURL(url); e.target.value = ""; }
 });
 function classifyUrl(url, isSample) {
-  clearResult(); setStatus("Loading image...");
-  return new Promise((res) => { const im = new Image(); im.onload = async () => { await classify({ src: im, w: im.naturalWidth, h: im.naturalHeight, isSample }); res(); };
-    im.onerror = () => { clearResult(); setStatus("Could not read that image.", true); res(); }; im.src = url; });
+  const generation = beginInput(); setStatus("Loading image...");
+  return new Promise((res) => {
+    const im = new Image();
+    im.onload = async () => { if (generation === inputGeneration) await classify({ src: im, w: im.naturalWidth, h: im.naturalHeight, isSample, generation }); res(); };
+    im.onerror = () => { if (generation === inputGeneration) { clearResult(); setStatus("Could not read that image.", true); } res(); };
+    im.src = url;
+  });
 }
 async function renderSamples() {
   try {
     const list = await fetch("samples/index.json").then((r) => r.json()), box = $("samples");
     list.forEach((s) => {
       const b = el("button", { "aria-label": "Sample: " + s.cls }, [el("img", { src: "samples/" + s.file, alt: s.cls + " sample", loading: "lazy" }), el("span", { text: s.cls })]);
-      b.addEventListener("click", async () => { if (stream) stopCam(); await classifyUrl("samples/" + s.file, true); }); box.append(b);
+      b.addEventListener("click", async () => { if (stream || cameraRequest) { cameraRequest = false; stopCam(); } await classifyUrl("samples/" + s.file, true); }); box.append(b);
     });
   } catch (e) { console.warn("no samples", e); }
 }
@@ -247,32 +274,107 @@ function renderCard() {
 
 // ---------- offline readiness (only claimed after the cache is verified) ----------
 function setNet(txt, warn) { const p = $("net"); p.textContent = txt; p.classList.toggle("warn", !!warn); $("btn-retry").hidden = !warn; }
+// Ask the worker actually serving this page which caches belong to it. An installing
+// update is never combined with an older controller's shell.
+function workerRequest(worker, type, ms) {
+  return new Promise((resolve, reject) => {
+    const channel = new MessageChannel();
+    const finish = (err, data) => { clearTimeout(timer); channel.port1.close(); channel.port2.close(); err ? reject(err) : resolve(data); };
+    const timer = setTimeout(() => finish(new Error("worker cache metadata timeout")), ms);
+    channel.port1.onmessage = (e) => finish(null, e.data);
+    try { worker.postMessage({ type }, [channel.port2]); } catch (e) { finish(e); }
+  });
+}
+function cacheInfo(worker, ms = 2000) { return workerRequest(worker, "CACHE_INFO", ms); }
+async function shellVerified(info) {
+  try {
+    if (!info || !/^kachrasort-v\d+$/.test(info.shell) || info.big !== BIG || !Array.isArray(info.core) || !info.core.length) return false;
+    if (!(await caches.keys()).includes(info.shell)) return false;
+    const shell = await caches.open(info.shell);
+    const match = (path) => shell.match(new URL(path, location.href).href);
+    for (const path of info.core) { const hit = await match(path); if (!hit || !hit.ok) return false; }
+    const manifest = await match("samples/index.json");
+    if (!manifest || !manifest.ok) return false;
+    const samples = await manifest.json();
+    if (!Array.isArray(samples) || !samples.length) return false;
+    for (const sample of samples) {
+      if (!sample || typeof sample.file !== "string") return false;
+      const hit = await match("samples/" + sample.file); if (!hit || !hit.ok) return false;
+    }
+    return true;
+  } catch { return false; }
+}
 async function offlineVerified() {
-  if (!("caches" in window)) return false;
-  for (const a of OFFLINE_ASSETS) if (!(await caches.match(new URL(a, location.href).href))) return false;
-  return true;
+  if (!("caches" in window) || !("serviceWorker" in navigator)) return false;
+  const worker = navigator.serviceWorker.controller || (swReg && swReg.active);
+  if (!worker || worker.state !== "activated") return false;
+  try {
+    const info = await cacheInfo(worker);
+    if (!await shellVerified(info) || !(await caches.keys()).includes(BIG)) return false;
+    const big = await caches.open(BIG);
+    for (const [path, size] of Object.entries(BIG_FILES)) {
+      const hit = await big.match(new URL(path, location.href).href);
+      if (!hit || !hit.ok || (await hit.arrayBuffer()).byteLength !== size) return false;
+    }
+    // A takeover during verification requires a fresh check of the new controller.
+    return worker === (navigator.serviceWorker.controller || (swReg && swReg.active));
+  } catch (e) { console.warn("offline verification incomplete", e); return false; }
 }
 function whenActive(reg, ms) {   // resolves when a worker is activated; rejects if installation fails (redundant) or times out
   return new Promise((res, rej) => {
     const t = setTimeout(() => rej(new Error("timeout")), ms);
-    const watch = (w) => { if (!w) return; if (w.state === "activated") { clearTimeout(t); res(); return; }
+    const watch = (w) => { if (!w) return; if (w.state === "redundant") { clearTimeout(t); rej(new Error("install failed")); return; } if (w.state === "activated") { clearTimeout(t); res(); return; }
       w.addEventListener("statechange", () => { if (w.state === "activated") { clearTimeout(t); res(); } else if (w.state === "redundant") { clearTimeout(t); rej(new Error("install failed")); } }); };
     if (reg.active && reg.active.state === "activated") { clearTimeout(t); res(); } else watch(reg.installing || reg.waiting || reg.active);
   });
 }
+let offlineCheck = 0;
 async function checkOffline() {
+  const check = ++offlineCheck;
   if (!("serviceWorker" in navigator)) return setNet("online only (no service worker)", true);
   setNet("preparing offline mode...", false);
   try {
     swReg = await navigator.serviceWorker.register("sw.js");
     await whenActive(swReg, 90000);
     await booting; await (loading || Promise.resolve()).catch(() => {});   // the big files are cached by the page's own download
-    for (let i = 0; i < 10; i++) { if (await offlineVerified()) return setNet(navigator.onLine ? "offline-ready" : "offline (cached copy running)", false); await new Promise((r) => setTimeout(r, 1000)); }
+    for (let i = 0; i < 10; i++) {
+      if (check !== offlineCheck) return;
+      const verified = await offlineVerified();
+      if (check !== offlineCheck) return;
+      if (verified) return setNet(navigator.onLine ? "offline-ready" : "offline (cached copy running)", false);
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    if (check !== offlineCheck) return;
     setNet("offline setup incomplete - tap retry", true);
-  } catch (e) { console.warn(e); setNet("offline setup failed - tap retry", true); }
+  } catch (e) { if (check !== offlineCheck) return; console.warn(e); setNet("offline setup failed - tap retry", true); }
 }
-async function retryAll() { $("btn-retry").hidden = true; $("btn-model-retry").hidden = true; try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); swReg = null; } catch {} if (!session && rules) loadModel(); checkOffline(); }
+async function retryAll() {
+  $("btn-retry").hidden = true; $("btn-model-retry").hidden = true;
+  // Keep a working controller during retries. Never unregister other applications.
+  try {
+    const scope = new URL("./", location.href).href;
+    const reg = await navigator.serviceWorker.getRegistration(new URL("sw.js", location.href).href);
+    if (reg && reg.scope === scope) {
+      await reg.update();
+      if (reg.active && "caches" in window) {
+        const info = await cacheInfo(reg.active);
+        if (!await shellVerified(info)) {
+          const repaired = await workerRequest(reg.active, "REPAIR_CACHE", 90000);
+          if (!repaired?.ok) throw new Error(repaired?.error || "shell repair failed");
+        }
+      }
+    }
+  } catch (e) { console.warn("offline update retry", e); }
+  if (!rules) await boot(); else if (!session) await loadModel();
+  else if ("caches" in window) {
+    try { await Promise.all(Object.keys(BIG_FILES).map(bigAsset)); }
+    catch (e) { console.warn("offline binary recovery", e); }
+    finally { $("bar").hidden = true; $("dl").hidden = true; }
+  }
+  return checkOffline();
+}
 $("btn-retry").addEventListener("click", retryAll); $("btn-model-retry").addEventListener("click", retryAll);
 addEventListener("online", () => offlineVerified().then((ok) => ok && setNet("offline-ready", false)));
 addEventListener("offline", () => offlineVerified().then((ok) => setNet(ok ? "offline (cached copy running)" : "offline - not cached", !ok)));
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("controllerchange", () => checkOffline());
 const booting = boot().catch(() => {}); checkOffline();

@@ -1,7 +1,8 @@
 // Browser regression tests. Usage: node tests/smoke.mjs <base_url>   (needs `npm i playwright` + `npx playwright install chromium`)
 // Exits non-zero on any failed assertion.
 process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = "1";   // lets us count service-worker downloads too
-import { chromium, devices } from "playwright";
+// Optionally reuse an existing installation without adding dependencies to this static app.
+const { chromium, devices } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
 import assert from "node:assert/strict";
 import path from "node:path";
 const base = (process.argv[2] || "http://localhost:8080/").replace(/\/?$/, "/");
@@ -50,6 +51,27 @@ await t("failed inference clears previous advice", async () => {
   await p.waitForFunction(() => document.getElementById("status").textContent.startsWith("Could not classify"));
   assert.equal(await visible("#result"), false, "stale result still visible");
   await p.evaluate(() => { session.run = window.__run; });
+});
+await t("new selection suppresses an older in-flight result and its logging controls", async () => {
+  await p.evaluate(async () => {
+    window.__originalRun = session.run;
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const original = session.run.bind(session);
+    session.run = async (...args) => { await gate; return original(...args); };
+    window.__releaseOld = release;
+    // Wait until the first image has actually entered inference before selecting another.
+    window.__oldSelection = classifyUrl("samples/biological_1.jpg", false);
+  });
+  await p.waitForFunction(() => busy);
+  await p.evaluate(() => { window.__newSelection = classifyUrl("samples/battery_1.jpg", true); });
+  assert.equal(await visible("#result"), false);
+  assert.equal(await visible("#ask"), false);
+  await p.evaluate(async () => { window.__releaseOld(); await Promise.all([window.__oldSelection, window.__newSelection]); });
+  await waitResult();
+  assert.equal((await p.textContent("#binname")).trim(), "Special care waste");
+  assert.equal(await visible("#ask"), false, "obsolete upload became loggable");
+  await p.evaluate(() => { session.run = window.__originalRun; });
 });
 await t("offline: cache verified, then reload offline and classify", async () => {
   await p.waitForFunction(() => document.getElementById("net").textContent === "offline-ready", null, { timeout: 60000 });

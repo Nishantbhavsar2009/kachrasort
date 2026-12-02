@@ -1,16 +1,16 @@
 # KachraSort - which bin does this go in?
 
-On-device waste classifier for Indian household segregation. Point a phone camera (or upload a photo) at an item and get a
-suggested stream under India's *Solid Waste Management Rules, 2026* (in force 1 April 2026, replacing the 2016 Rules): **wet, dry, sanitary or special care**, with a short "what goes wrong if you
-mis-sort it" note. Items the model cannot safely decide (its dataset's mixed "trash" class, which includes diapers, masks and electronics) get a manual checklist, never a blanket "dry" answer. The model runs **in the browser** (ONNX Runtime Web, WASM), needs no server or API key, and, once the header shows "offline-ready", works offline.
+A browser-only prototype for **10 dataset classes**: battery, biological, cardboard, clothes, glass, metal, paper, plastic, shoes and mixed “trash”. Camera frames, uploads or bundled samples are classified locally with ONNX Runtime Web (WASM). The app maps biological to wet, seven material classes to dry, and batteries to special-care handover using a simplified Indian waste-guidance framework.
 
-- **Live demo:** https://kachrasort.vercel.app  (no sign-up; 20 bundled sample photos if you have no camera)
+**Sanitary waste, medicines, bulbs and general e-waste are manual checks, not recognised model classes.** They can be confidently misclassified as an ordinary material. Every result therefore carries a safety check. Mixed “trash” and low-confidence results give a checklist with no categorical stream; the checklist is not proof that an item was recognised safely. Guidance does not certify recyclability or local collection acceptance.
+
+- **Existing demo URL:** https://kachrasort.vercel.app (no sign-up; 20 bundled sample photos). **These review changes are local and have not been deployed or verified at that URL.**
 - **Hackathon:** Arbiter Hacks V1, Theme track "Rethinking Waste"
-- Built with Claude Code and Codex; the team reviewed, directed and tested all code.
+- Built with Claude Code and Codex. AI assisted implementation and review; validation performed for this revision is recorded in `CODEX_CHANGES.md`, with pending human checks stated explicitly.
 
 ![screenshot](docs/screenshot.png)
 
-## The ML (real, trained here, honest numbers)
+## Recorded model evaluation
 | | |
 |---|---|
 | Model | MobileNetV3-Large (torchvision, ImageNet-pretrained) fine-tuned end-to-end for 1 head epoch + 6 full epochs on an Apple-silicon Mac (MPS), exported to ONNX (16.8 MB) |
@@ -42,36 +42,62 @@ After an answered result from your own photo or camera (never a bundled sample) 
 It is stored only in localStorage, is self-reported, and is **not** a measure of verified waste diverted. Each result can be logged once.
 
 ## Offline
-A service worker caches the app, model and runtime. The header pill says "offline-ready" only after every asset is verified in the cache. A failed download fails the install, keeps any previous cache, and offers a retry.
+The service worker precaches the app shell and all samples; the page caches the large model/runtime separately. “offline-ready” requires the applicable worker's complete versioned shell/sample cache and the expected model/runtime cache. A failed first install offers Retry; a failed update preserves the previous working cache. Retry targets this application’s registration. Asset size/version checks detect incomplete or mismatched cached large assets; they are not cryptographic integrity checks.
+
+Offline still depends on browser storage availability and retention. Do not claim real-phone or Safari support from Chromium emulation. Use the [unfilled device/household evaluation template](docs/HUMAN_EVALUATION_TEMPLATE.md) to record actual checks.
 
 ## Run locally
 ```bash
 cd public && python3 -m http.server 8080    # open http://localhost:8080  (camera works on localhost)
 ```
-Smoke test: `node tests/smoke.mjs http://localhost:8080/` (needs `npm i playwright`; classifies all 20 samples).
-Deploy: static site, `vercel --prod` (config in `vercel.json`).
+Run the automated checks described below. Deployment is a separate owner action; this task does not deploy.
 
-## Reproduce training
-Versions used: Python 3.12, torch 2.10.0, torchvision 0.25.0, onnx 1.23.2, onnxruntime 1.32.0, scikit-learn 1.9.1, numpy 2.5.5. Dataset: the Hugging Face parquet export of omasteam/waste-garbage-management-dataset (revision not pinned).
+## Artifact identity and reproduction limits
+
+[Artifact manifest](docs/artifact_manifest.json) records SHA-256 and byte sizes for the **existing** model, model card, runtime, sample index, split index, test predictions, training parquet files and external-check data. It also records all 20 sample source IDs. Replaying sample selection (NumPy seed 7, test split, two per class) and JPEG encoding against the existing cache produced byte-identical bundled samples. The saved split has no dHash group crossing train/validation/test; that does not prove all semantic near-duplicates were found.
+
+The locally cached dataset card has revision `1022529d853bd0b86025876e3c2daee5d2357235`. **The historical converted-parquet revision is unknown.** The original downloader used the moving Hugging Face parquet API. A card checkout revision does not establish the conversion revision used for training. Hashes identify the available input files; fresh retrieval from today's API is not promised to recreate them. External-check export revision is also unknown.
+
+Verified in the existing local `.venv` on 2 December 2026: Python **3.12.13**, torch **2.10.0**, torchvision **0.25.0**, onnx **1.23.2**, onnxruntime Python **1.32.0**, scikit-learn **1.9.1**, numpy **2.5.5**, Pillow **13.0.0**, pyarrow **26.0.1**, onnxscript **0.7.2**. Vendored ONNX Runtime **Web is 1.31.1**, byte-matched to the existing npm package. These installed versions were inspected now; there is no contemporaneous training lockfile proving every original training version.
+
+For a future reproduction, preserve the manifest-matching input parquet files and the existing split index first. If retrieving a fresh dataset, resolve and record an immutable **converted-parquet commit** and per-file SHA-256 before training; retrieve with commit-specific `resolve/<commit>/<path>` URLs rather than `training/01_download.py`'s unpinned API. The card revision above is not a substitute. Compare resulting split counts and hashes; if they differ, report a new experiment. A future environment may start from these pinned versions:
+
 ```bash
-uv venv --python 3.12 .venv && uv pip install torch torchvision onnx onnxruntime scikit-learn pillow numpy pyarrow onnxscript
-PY=.venv/bin/python; D=../kachrasort_data
-$PY training/01_download.py $D/parquet
-$PY training/02_prepare.py $D/parquet $D/cache
-$PY training/03_train.py $D/cache $D/out 6               # ~15 min on an M-series Mac; writes $D/out/*
-$PY training/05_calibrate.py $D/cache $D/out             # abstain threshold + ONNX accuracy check, same output dir
-cp $D/out/kachrasort.onnx $D/out/model_card.json public/model/   # explicit promotion of the new artifacts
-$PY training/04_samples.py $D/cache public/samples
+uv venv --python 3.12.13 .venv-repro
+uv pip install --python .venv-repro/bin/python torch==2.10.0 torchvision==0.25.0 onnx==1.23.2 onnxruntime==1.32.0 scikit-learn==1.9.1 numpy==2.5.5 Pillow==13.0.0 pyarrow==26.0.1 onnxscript==0.7.2
 ```
-Lesson recorded: the dataset card lists classes in a different order from the parquet ClassLabel metadata; the scripts read the metadata. The ONNX check in `05_calibrate.py` compares aggregate accuracy, not per-image logits.
+
+This pins direct dependencies, not every transitive package or platform/backend behavior. Freeze a full environment and record hardware before a new run. The scripts can then be run with **existing** data and fresh outputs (do not overwrite the shipped artifacts):
+
+```bash
+PY=.venv-repro/bin/python
+D=/path/to/existing/manifest-matching/kachrasort_data
+$PY training/02_prepare.py "$D/parquet" repro/cache
+$PY training/03_train.py repro/cache repro/out 6
+$PY training/05_calibrate.py repro/cache repro/out
+$PY training/04_samples.py repro/cache repro/samples
+$PY training/06_external_check.py "$D/ood/validation.parquet" repro/out repro/external_check.json
+```
+
+This is a future-run recipe, **not work performed during this review fix** and not a promise of bit-exact MPS retraining. The original checkpoint identity is in the manifest. Review new metrics and licenses before separately promoting any generated artifacts. The parquet ClassLabel metadata, not dataset-card display order, defines class labels. The ONNX check in `05_calibrate.py` compares aggregate accuracy, not per-image logits. Evaluation preprocessing (240-pixel squash → 224 resize) and browser preprocessing (square centre-crop → 224 resize) differ; the external check uses the latter but is not a household-phone evaluation.
 
 ## Tests
-`node tests/sw.test.mjs` (service-worker install atomicity, previous-cache retention) and `node tests/smoke.mjs <url>` (Playwright with a fake camera device: all 20 samples; diaper and toothbrush never get ordinary-dry advice; scoring hidden for samples and abstentions; one log per result; stale advice cleared on failure; offline reload after verified caching; safety strip on every result and forced abstention; Live mode with a fake camera stream; 360 px layout; failed first install -> Retry -> offline reload; model + runtime fetched exactly once on a first visit; on a Pixel-7-sized screen the sample photos are visible without scrolling and a tap made before the model is ready is answered once it loads; camera permission blocked gives plain-language guidance).
-The independent review that drove these fixes is in `docs/REVIEW.md`.
+
+```bash
+node tests/app.test.mjs
+node tests/sw.test.mjs
+# In a separate terminal: cd public && python3 -m http.server 8080
+node tests/smoke.mjs http://localhost:8080/
+```
+
+The browser suite needs Playwright and its Chromium browser. It can reuse an existing installation with `PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs node tests/smoke.mjs http://localhost:8080/`; otherwise provision Playwright separately. There is no application npm dependency or build step. The unit suites cover input/result association and service-worker cache isolation, completeness, failed-update retention and retry scope. The browser suite exercises all 20 samples, safety and abstention, practice-log exclusions, Live with a fake camera, rapid input switches, cache failures/retry, offline reload and mobile viewport layouts. Read `CODEX_CHANGES.md` for actual results and execution blockers for this revision. Browser emulation and fake-camera tests do not establish physical-phone, Safari or household-image results.
+
+Historical independent reviews are preserved in `docs/REVIEW.md` and `docs/REVIEW2.md`; they are not a fresh review of these fixes. An [unfilled human evaluation template](docs/HUMAN_EVALUATION_TEMPLATE.md) accompany this revision.
 
 ## Architecture
 Static site only: `index.html` + `app.js` -> ONNX Runtime Web (vendored, single-threaded WASM) -> `model/kachrasort.onnx`. On the first visit the page downloads the model and the WASM runtime **once** (about 19 MB over the wire, with a progress bar) into its own cache (`kachrasort-big-*`); `sw.js` precaches only the small app shell and samples and serves the big files from the page's cache when offline. (Earlier versions downloaded them twice, once for the page and once for the service worker.) COOP/COEP headers are set in `vercel.json`. Sample taps made while the model is still downloading are queued and answered when it is ready.
 Camera frames and uploads never leave the browser; there is no backend.
 
 ## Third-party
-ONNX Runtime Web (MIT, vendored in `public/vendor/ort`), PyTorch / torchvision, the dataset above (MIT licence per its Hugging Face page; credited to Suman Kunwar / D.Waste.app). Project code written during the hackathon period.
+
+See [third-party notices](docs/THIRD_PARTY_NOTICES.md) for complete confirmed MIT, Apache-2.0 and torchvision BSD license texts, dataset attribution and unresolved exact-release notice/provenance checks. External evaluation data is CC BY 4.0 per its source card and is not bundled. The notices distinguish software licensing from unverified upstream image rights. Project code was written during the hackathon period.
