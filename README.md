@@ -1,14 +1,41 @@
 # KachraSort - which bin does this go in?
 
+**Live demo: https://kachrasort.vercel.app** (no sign-up). Tap **"Try it: a battery photo"**, any of the 20 sample photos, the camera, or upload a photo.
+Arbiter Hacks V1, Theme track "Rethinking Waste". Built with Claude Code and Codex: AI assisted implementation and review; what was actually tested, and what still needs a human, is recorded below and in `CODEX_CHANGES.md`.
+
+![screenshot](docs/screenshot.png)
+
+## The problem
+India's Solid Waste Management Rules, 2026 ask every household to separate waste at source into four streams: wet, dry, sanitary and special care. That decision happens at the bin, in a few seconds. Food in the dry stream spoils recoverable paper and plastic; a battery in ordinary waste is a fire and toxics risk. KachraSort gives an answer at that moment, on the phone, without uploading the photo.
+
+## 30-second demo
+1. Open the site. Tap **Try it: a battery photo** (a held-out test photo). The card says **Special care waste**.
+2. Read **Why this answer** under it: the model's top 3 guesses with their scores, the rule step ("Battery -> rules.json maps it to Special care waste"), and how many milliseconds it took on this device.
+3. Tap the **diaper** or **toothbrush** sample: the app gives a safety checklist instead of a bin, on purpose.
+4. Open **Model card** for the held-out confusion matrix and per-class table.
+
+## How the AI works
+Photo -> centre crop to 224 x 224 -> **MobileNetV3-Large fine-tuned on 10 waste classes** (16.8 MB ONNX) running in **ONNX Runtime Web (WASM) inside the browser** -> temperature-scaled probabilities -> if the top score is under the validation-chosen 0.63 bar the answer is **"Not sure"** and no stream is suggested -> otherwise `public/rules.json` maps the class to a stream -> a safety check is shown on every result. The model and runtime download once (about 19 MB) and then the app works offline. There is no backend; photos never leave the browser.
+
+## Honest results
+| What was measured | Result |
+|---|---|
+| Held-out test split of the training dataset (3,060 photos, near-duplicates kept in one split) | **96.8 % top-1**, 96.0 % macro-F1 over 10 classes |
+| A different public dataset, no tuning (366 single-material photos) | **89.9 % top-1** |
+| That dataset's 22 mixed "trash" photos sent to the checklist or "Not sure" | **only 50 %**; the rest were confidently called a material |
+| Real household photos on a phone | **not measured yet** (template: `docs/HUMAN_EVALUATION_TEMPLATE.md`) |
+
+## What it cannot do
 A browser-only prototype for **10 dataset classes**: battery, biological, cardboard, clothes, glass, metal, paper, plastic, shoes and mixed “trash”. Camera frames, uploads or bundled samples are classified locally with ONNX Runtime Web (WASM). The app maps biological to wet, seven material classes to dry, and batteries to special-care handover using a simplified Indian waste-guidance framework.
 
 **Sanitary waste, medicines, bulbs and general e-waste are manual checks, not recognised model classes.** They can be confidently misclassified as an ordinary material. Every result therefore carries a safety check. Mixed “trash” and low-confidence results give a checklist with no categorical stream; the checklist is not proof that an item was recognised safely. Guidance does not certify recyclability or local collection acceptance.
 
-- **Existing demo URL:** https://kachrasort.vercel.app (no sign-up; 20 bundled sample photos). **These review changes are local and have not been deployed or verified at that URL.**
-- **Hackathon:** Arbiter Hacks V1, Theme track "Rethinking Waste"
-- Built with Claude Code and Codex. AI assisted implementation and review; validation performed for this revision is recorded in `CODEX_CHANGES.md`, with pending human checks stated explicitly.
+## Deployment status
+The live site is deployed from this repository's `master` branch with `vercel --prod --yes` (static files in `public/`). On 2 December 2026 the live site was checked against the latest commit: its files match and it serves service-worker shell `kachrasort-v13`. Earlier text in this README said review changes were "local and not deployed"; that is no longer true and was removed.
 
-![screenshot](docs/screenshot.png)
+---
+
+# Details, evidence and caveats
 
 ## Recorded model evaluation
 | | |
@@ -50,7 +77,7 @@ Offline still depends on browser storage availability and retention. Do not clai
 ```bash
 cd public && python3 -m http.server 8080    # open http://localhost:8080  (camera works on localhost)
 ```
-Run the automated checks described below. Deployment is a separate owner action; this task does not deploy.
+Run the automated checks described below. Deploy (owner's Vercel account): `vercel --prod --yes` from the repository root.
 
 ## Artifact identity and reproduction limits
 
