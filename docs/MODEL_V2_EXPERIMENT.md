@@ -7,7 +7,7 @@ Does much stronger augmentation make the same small in-browser model more robust
 
 ## Protocol (frozen before any v2 code was run)
 The protocol was written into the project notes before training and has not changed since.
-- **Test-only sets, never used for training, selection or calibration:**
+- **Test-only sets, never used for training, epoch/configuration selection or calibration.** They *were* used once, for the predeclared v1-versus-v2 ship/no-ship decision below (v2 was rejected and v1 kept), so they are no longer an untouched final check that is independent of release selection:
   - (a) the grouped held-out test split (3,060 photos; near-duplicate dHash groups never cross splits);
   - (b) the external CC-BY-4.0 set (dmedhi/garbage-image-classification-detection validation split: 366 single-material photos and 22 "trash" photos). This is the same file as the earlier 89.9 % check. The SHA-256 hashes of both sets and of the v1 model were recorded first.
 - **Tuning data:** only the existing validation split (3,023 photos, carved from the training dataset) plus a seeded synthetic "val-shift" copy of it. The copy pastes photos onto cluttered synthetic backgrounds and adds exposure and white-balance shifts, blur and JPEG artefacts.

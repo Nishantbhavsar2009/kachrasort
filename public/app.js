@@ -94,18 +94,28 @@ async function boot() {
   } catch (e) { console.error(e); setStatus("Could not load the app data: " + e.message + ". Check your connection and reload.", true); return; }
   return loadModel();
 }
-let loading = null;
-function loadModel() { if (session) return Promise.resolve(); if (!loading) loading = loadModelOnce().finally(() => { loading = null; }); return loading; }
+let loading = null, loadController = null, loadAttempt = 0;
+// restart: abort any in-flight (possibly stalled) attempt and start a fresh one. Only the newest
+// attempt may publish status, the session or the Retry button.
+function loadModel(restart = false) {
+  if (session) return Promise.resolve();
+  if (restart && loading) { loadController?.abort(new Error("Download restarted")); loading = null; }
+  if (!loading) { const p = loadModelOnce().finally(() => { if (loading === p) loading = null; }); loading = p; }
+  return loading;
+}
 async function loadModelOnce() {
   $("btn-model-retry").hidden = true;
-  const controller = new AbortController();
+  const attempt = ++loadAttempt, controller = loadController = new AbortController();
   try {
     for (const path of Object.keys(BIG_FILES)) got[path] = 0;
     showProgress();
     const [model, wasm] = await Promise.all(Object.keys(BIG_FILES).map((path) => bigAsset(path, controller)));
     const u = (f) => new URL("vendor/ort/" + f, location.href).href;
+    if (attempt !== loadAttempt) return;
     ort.env.wasm.wasmPaths = { mjs: u("ort-wasm-simd-threaded.mjs"), wasm: u("ort-wasm-simd-threaded.wasm") }; ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = wasm;
-    session = await ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ["wasm"] });
+    const created = await ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ["wasm"] });
+    if (attempt !== loadAttempt) return;
+    session = created;
     $("bar").hidden = true; $("dl").hidden = true;
     // Do not overwrite a message the user still needs (e.g. camera blocked) with "Model ready".
     const prev = $("status").textContent;
@@ -113,7 +123,7 @@ async function loadModelOnce() {
     $("btn-snap").disabled = !stream;
     if (stream) setStatus("Model ready. Point the camera at one item and tap Classify frame.");
     if (pending) { const n = pending; pending = null; classify(n); }
-  } catch (e) { controller.abort(e); console.error(e); $("bar").hidden = true; $("dl").hidden = true; setStatus("Could not load the model (" + e.message + "). Check your connection, then tap Retry.", true); $("btn-model-retry").hidden = false; }
+  } catch (e) { controller.abort(e); if (attempt !== loadAttempt) return; console.error(e); $("bar").hidden = true; $("dl").hidden = true; setStatus("Could not load the model (" + e.message + "). Check your connection, then tap Retry.", true); $("btn-model-retry").hidden = false; }
 }
 
 // ---------- state helpers ----------
@@ -304,7 +314,7 @@ function renderRules() {
 function renderCard() {
   const c = card, box = $("card"), pct = (x) => (100 * x).toFixed(1) + "%"; box.replaceChildren();
   box.append(el("p", { text: c.model + ". Dataset: " + c.dataset + "." }));
-  box.append(el("p", { text: `Held-out TEST set (${c.n_test} images not used for training or model selection): top-1 accuracy ${pct(c.test_accuracy)}, macro-F1 ${pct(c.test_macro_f1)}.` }));
+  box.append(el("p", { text: `Held-out TEST set (${c.n_test} images; not used to train this model (v1), choose its training settings or fit its calibration): top-1 accuracy ${pct(c.test_accuracy)}, macro-F1 ${pct(c.test_macro_f1)}. Later, a model v2 experiment used these test images once, under a rule fixed in advance, to decide whether to replace v1. v2 failed the rule and was rejected, so the test set is no longer an untouched final check. Details: docs/MODEL_V2_EXPERIMENT.md in the source repository.` }));
   box.append(el("p", { text: `Dataset-group agreement ${pct(c.test_bin_accuracy_4_streams)}: how often the predicted class falls in the same coarse group (wet / dry / hazardous / reject) as the true class under OUR dataset-to-group mapping. This is not accuracy on the 2026 rule streams and says nothing about real-world disposal correctness.` }));
   const s = c.test_selective;
   box.append(el("p", { text: `"Not sure" bar: ${(s.threshold * 100).toFixed(0)}% confidence, picked on the validation split. On test it answers ${pct(s.answered_fraction)} of photos and is right on ${pct(s.accuracy_when_answered)} of those. Confidence does not reliably reject item types the model never saw.` }));
@@ -397,14 +407,20 @@ async function checkOffline() {
     setNet("offline setup incomplete - tap retry", true);
   } catch (e) { if (check !== offlineCheck) return; console.warn(e); setNet("offline setup failed - tap retry", true); }
 }
-async function retryAll() {
-  $("btn-retry").hidden = true; $("btn-model-retry").hidden = true;
+// Optional worker update/repair. Bounded, and run beside model recovery so a stalled
+// registration.update() can never delay the model download.
+const UPDATE_WAIT_MS = 10000;
+function bounded(promise, ms, what) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(what + " timed out")), ms); })]).finally(() => clearTimeout(timer));
+}
+async function refreshWorker() {
   // Keep a working controller during retries. Never unregister other applications.
   try {
     const scope = new URL("./", location.href).href;
-    const reg = await navigator.serviceWorker.getRegistration(new URL("sw.js", location.href).href);
+    const reg = await bounded(navigator.serviceWorker.getRegistration(new URL("sw.js", location.href).href), UPDATE_WAIT_MS, "worker lookup");
     if (reg && reg.scope === scope) {
-      await reg.update();
+      await bounded(Promise.resolve().then(() => reg.update()), UPDATE_WAIT_MS, "worker update");
       if (reg.active && "caches" in window) {
         const info = await cacheInfo(reg.active);
         if (!await shellVerified(info)) {
@@ -414,13 +430,21 @@ async function retryAll() {
       }
     }
   } catch (e) { console.warn("offline update retry", e); }
-  if (!rules) await boot(); else if (!session) await loadModel();
+}
+let retryRun = 0;
+async function retryAll() {
+  const run = ++retryRun;
+  $("btn-retry").hidden = true; $("btn-model-retry").hidden = true;
+  const refreshing = "serviceWorker" in navigator ? refreshWorker() : Promise.resolve();
+  if (!rules) await boot(); else if (!session) await loadModel(true);
   else if ("caches" in window) {
     const controller = new AbortController();
     try { await Promise.all(Object.keys(BIG_FILES).map((path) => bigAsset(path, controller))); }
     catch (e) { controller.abort(e); console.warn("offline binary recovery", e); }
     finally { $("bar").hidden = true; $("dl").hidden = true; }
   }
+  await refreshing;
+  if (run !== retryRun) return;   // a newer Retry owns the readiness indicator
   return checkOffline();
 }
 $("btn-retry").addEventListener("click", retryAll); $("btn-model-retry").addEventListener("click", retryAll);

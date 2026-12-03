@@ -22,7 +22,7 @@ Photo -> centre crop to 224 x 224 -> **MobileNetV3-Large fine-tuned on 10 waste 
 ## Honest results
 | What was measured | Result |
 |---|---|
-| Held-out test split of the training dataset (3,060 photos, near-duplicates kept in one split) | **96.8 % top-1**, 96.0 % macro-F1 over 10 classes |
+| Held-out test split of the training dataset (3,060 photos, near-duplicates kept in one split; not used to fit v1 or pick its settings, later reused once for the [v2 ship/no-ship decision](docs/MODEL_V2_EXPERIMENT.md)) | **96.8 % top-1**, 96.0 % macro-F1 over 10 classes |
 | A different public dataset, no tuning (366 single-material photos) | **89.9 % top-1** |
 | That dataset's 22 mixed "trash" photos sent to the checklist or "Not sure" | **only 50 %**; the rest were confidently called a material |
 | Real household photos on a phone | **not measured yet** (template: `docs/HUMAN_EVALUATION_TEMPLATE.md`) |
@@ -35,7 +35,7 @@ A browser-only prototype for **10 dataset classes**: battery, biological, cardbo
 ## Deployment status
 The live site is deployed from this repository's `master` branch with `vercel --prod --yes` (static files in `public/`). On 2 December 2026 the live site was checked against the latest commit: its files match and it serves service-worker shell `kachrasort-v14` (redeployed the same night after an accessibility/performance pass; the 15-test browser suite passed on the live URL). Earlier text in this README said review changes were "local and not deployed"; that is no longer true and was removed.
 
-The 3 December round-4 fixes described in `CODEX_CHANGES.md` are **local only**, with shell `kachrasort-v15`. This pass did not commit, push, deploy or recheck the live site; the paragraph above records the earlier deployment.
+Status on 3 December 2026: the round-4 fixes (`CODEX_CHANGES.md`, shell `kachrasort-v15`) were pushed to GitHub. The round-5 fixes (Retry restarts the model download at once; honest model-card wording about test-set reuse) use shell `kachrasort-v16` and were deployed with `vercel --prod --yes`; the browser suite was rerun against the live URL after that deploy (headless Chromium, not a real phone or Safari).
 
 ---
 
@@ -47,7 +47,7 @@ The 3 December round-4 fixes described in `CODEX_CHANGES.md` are **local only**,
 | Model | MobileNetV3-Large (torchvision, ImageNet-pretrained) fine-tuned end-to-end for 1 head epoch + 6 full epochs on an Apple-silicon Mac (MPS), exported to ONNX (16.8 MB) |
 | Data | [omasteam/waste-garbage-management-dataset](https://huggingface.co/datasets/omasteam/waste-garbage-management-dataset) on Hugging Face, **MIT licence**, 19,762 images, 10 classes: battery, biological, cardboard, clothes, glass, metal, paper, plastic, shoes, trash. Raw data is not committed. |
 | Split | Images that a perceptual hash (256-bit dHash, Hamming <= 16) flags as near-duplicates are clustered and each cluster stays in one split. The hash cannot catch every related image. Train 13,679 / val 3,023 / test 3,060. |
-| Held-out test | **top-1 accuracy 96.8 %** and macro-F1 96.0 % over the 10 dataset classes. A coarse dataset-group agreement of 98.5 % (wet / dry / hazardous / reject under our own mapping) is in the model card; it is NOT accuracy on the 2026 streams or on real disposal correctness. |
+| Held-out test | **top-1 accuracy 96.8 %** and macro-F1 96.0 % over the 10 dataset classes. The test split was not used to train v1, choose its settings or calibrate it; it was reused once for the predeclared v2 ship/no-ship decision, which rejected v2 ([details](docs/MODEL_V2_EXPERIMENT.md)). A coarse dataset-group agreement of 98.5 % (wet / dry / hazardous / reject under our own mapping) is in the model card; it is NOT accuracy on the 2026 streams or on real disposal correctness. |
 | Selective ("not sure") | Temperature scaling and the abstain bar (0.63) are fit on **validation** only. On test it answers 98.0 % of photos and is right on 98.0 % of those. |
 | Confusion matrix + per-class table | In the app: **Model card** tab (also `public/model/model_card.json`) |
 | External check | On the validation split of a *different* public dataset (dmedhi/garbage-image-classification-detection, CC-BY-4.0; 366 single-material photos; app preprocessing; no tuning): **89.9 % top-1** (glass 97 %, cardboard 98 %, metal 81 %, paper 87 %, plastic 86 %), abstained on 5.2 %, wrong dry/non-dry stream on 1.2 % of answered. **Its 22 "trash" photos reached the checklist or "Not sure" only 50 % of the time; the other half were confidently called a material.** Datasets may share upstream sources and these are not household phone photos. Script `training/06_external_check.py`, numbers `docs/external_check.json`. |

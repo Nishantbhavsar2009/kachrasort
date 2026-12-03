@@ -288,7 +288,7 @@ test("retry updates only this application's registration and retries missing mod
   h.context.record = (s) => calls.push([s]);
   h.run('rules = {}; loadModel = async () => record("model"); checkOffline = async () => record("offline");');
   await h.run("retryAll()"); await tick();
-  assert.deepEqual(calls, [["getRegistration", absolute("sw.js")], ["update"], ["model"], ["offline"]]);
+  assert.deepEqual(calls, [["getRegistration", absolute("sw.js")], ["model"], ["update"], ["offline"]]);
 });
 test("retry reloads app data when initial boot failed", async () => {
   const h = harness(); const calls = [];
@@ -371,7 +371,7 @@ test("retry neither updates a parent-scope registration nor stops recovery on up
     h.navigator.serviceWorker.getRegistration = async () => ({ scope: own ? absolute("./") : "https://example.test/", update: async () => { calls.push("update"); throw new Error("offline update failed"); } });
     h.context.record = (s) => calls.push(s);
     h.run('rules = {}; loadModel = async () => record("model"); checkOffline = async () => record("offline");');
-    await h.run("retryAll()"); assert.deepEqual(calls, own ? ["update", "model", "offline"] : ["model", "offline"]);
+    await h.run("retryAll()"); assert.deepEqual(calls, own ? ["model", "update", "offline"] : ["model", "offline"]);
   }
 });
 
@@ -539,4 +539,50 @@ test("an abstained result explains the not-sure bar instead of naming a stream",
   runs[0].resolve({ logits: { data: [0.2, 0] } }); await loaded; await done;
   const texts = h.element("why").children.map((c) => c.textContent).join(" | ");
   assert.match(texts, /below the 80% "not sure" bar/); assert.doesNotMatch(texts, /maps it to/);
+});
+
+test("Retry restarts the model download at once even while the worker update never settles", async () => {
+  const timers = clock(), update = deferred(); let online = false, sessions = 0;
+  const h = harness({ timers, fetch: async (url) => response(online ? sizes[String(url).endsWith(".onnx") ? "model/kachrasort.onnx" : "vendor/ort/ort-wasm-simd-threaded.wasm"] : 3) });
+  h.context.ort.env = { wasm: {} }; h.context.ort.InferenceSession = { create: async () => { sessions++; return {}; } };
+  const reg = { scope: absolute("./"), active: h.navigator.serviceWorker.controller, update: () => update.promise };
+  h.navigator.serviceWorker.getRegistration = async () => reg; h.navigator.serviceWorker.register = async () => reg;
+  h.run("rules = {};"); await h.run("loadModel()");
+  assert.equal(h.element("btn-model-retry").hidden, false);
+  online = true; const before = h.requests.length;
+  const retry = h.element("btn-model-retry").listeners.click();
+  await tick(); await tick();
+  assert.equal(h.requests.length, before + 2, "binary downloads restart without waiting for the update");
+  assert.equal(sessions, 1); assert.equal(h.element("btn-model-retry").hidden, true);
+  completeCache(h);
+  await timers.advance(10000);   // bounded update wait, then readiness check
+  await retry;
+  assert.equal(h.element("net").textContent, "offline-ready"); assert.equal(h.element("btn-retry").hidden, true);
+  update.resolve(); await tick();
+  assert.equal(h.element("net").textContent, "offline-ready"); assert.equal(sessions, 1);
+  assert.equal(timers.size, 0);
+});
+test("Retry aborts a stalled in-flight model download, restarts it, and the stale attempt cannot publish", async () => {
+  const timers = clock(), stalled = deferred(); let first = true, sessions = 0; const signals = [];
+  const h = harness({ timers, fetch: async (url, init) => {
+    signals.push(init.signal);
+    if (first) return stalled.promise;
+    return response(sizes[String(url).endsWith(".onnx") ? "model/kachrasort.onnx" : "vendor/ort/ort-wasm-simd-threaded.wasm"]);
+  } });
+  h.context.ort.env = { wasm: {} }; h.context.ort.InferenceSession = { create: async () => { sessions++; return {}; } };
+  h.navigator.serviceWorker.getRegistration = async () => undefined;
+  h.context.record = () => {};
+  h.run('rules = {}; checkOffline = async () => record();');
+  const old = h.run("loadModel()"); await tick();
+  assert.equal(signals.length, 2);
+  first = false;
+  const retry = h.run("retryAll()"); await tick(); await tick();
+  assert.ok(signals.slice(0, 2).every((s) => s.aborted), "stalled fetches are aborted");
+  await retry; await old;
+  assert.equal(sessions, 1); assert.equal(h.run("loading"), null);
+  assert.equal(h.element("btn-model-retry").hidden, true);
+  assert.doesNotMatch(h.element("status").textContent, /Could not load/);
+  stalled.resolve(response(3)); await tick(); await timers.advance(40000);
+  assert.equal(sessions, 1); assert.equal(h.element("btn-model-retry").hidden, true);
+  assert.equal(timers.size, 0);
 });

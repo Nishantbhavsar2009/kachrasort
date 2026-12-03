@@ -1,4 +1,4 @@
-const V = "kachrasort-v15";
+const V = "kachrasort-v16";
 // The page downloads these once. Cache names and byte sizes must match app.js;
 // bump BIG whenever either distributed binary changes.
 const BIG = "kachrasort-big-1";

@@ -42,3 +42,11 @@ test("primary offline copy requires readiness and retained storage without an un
   assert.match(readme.split("## Honest results")[0], /offline use is available after the offline-ready indicator, while browser storage is retained/i);
   for (const copy of [readme, app]) assert.doesNotMatch(copy, /first visit only|then (?:the app |it )?works offline|about 19 MB|19 MB over the wire/i);
 });
+
+test("model card discloses the one-time test-set reuse for the v2 release decision", () => {
+  const app = fs.readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.doesNotMatch(app, /not used for training or model selection/);
+  assert.match(app, /v2 experiment used these test images once/);
+  assert.match(app, /MODEL_V2_EXPERIMENT\.md/);
+  assert.doesNotMatch(fs.readFileSync(new URL("../docs/MODEL_V2_EXPERIMENT.md", import.meta.url), "utf8"), /never used for training, selection or calibration/);
+});

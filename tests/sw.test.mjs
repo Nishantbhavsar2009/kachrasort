@@ -6,7 +6,7 @@ import test from "node:test";
 
 const source = fs.readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const SCOPE = "https://example.test/kachrasort/";
-const SHELL = "kachrasort-v15", BIG = "kachrasort-big-1";
+const SHELL = "kachrasort-v16", BIG = "kachrasort-big-1";
 const BIG_FILES = { "model/kachrasort.onnx": 16849368, "vendor/ort/ort-wasm-simd-threaded.wasm": 14848852 };
 const absolute = (input) => new URL(typeof input === "string" ? input : input.url, SCOPE).href;
 const withoutSearch = (url) => { const u = new URL(url); u.search = ""; return u.href; };
@@ -194,7 +194,7 @@ for (const fail of ["sw.js", "app.js", "vendor/ort/ThirdPartyNotices.txt", "samp
 }
 
 test("repair refuses a newer served worker so an old version cannot cache newer shell files", async () => {
-  const w = worker({ servedWorker: source.replace('const V = "kachrasort-v15";', 'const V = "kachrasort-v16";'), seed: { [SHELL]: { "app.js": new Response("existing app") } } });
+  const w = worker({ servedWorker: source.replace('const V = "kachrasort-v16";', 'const V = "kachrasort-v17";'), seed: { [SHELL]: { "app.js": new Response("existing app") } } });
   const reply = await w.message("REPAIR_CACHE");
   assert.equal(reply?.ok, false);
   assert.match(reply.error, /version|update/i);
