@@ -1,0 +1,39 @@
+ONNX Runtime Web 1.31.1 — KachraSort runtime distribution notices
+
+The adjacent ort.min.js, ort-wasm-simd-threaded.mjs and
+ort-wasm-simd-threaded.wasm are unmodified ONNX Runtime Web 1.31.1 artifacts.
+Copyright (c) Microsoft Corporation. All rights reserved.
+The complete Microsoft MIT license is in LICENSE.
+
+The bundled JavaScript retains its original Google LLC copyright notices for
+2019, 2020 and 2021 and Apache-2.0 notices. A complete Apache-2.0 license is
+included as Apache-2.0.txt. These bundled helper files are distributed even
+though KachraSort requests the WASM execution provider.
+
+ThirdPartyNotices.txt is the complete, unabridged ONNX Runtime v1.31.1 upstream
+notice file, preserved alongside these files. It includes notices and license
+texts for the release's native dependencies and build support, including
+protobuf, ONNX, Eigen, Microsoft GSL, FlatBuffers, Abseil, SafeInt and emsdk.
+It is intentionally a conservative release-wide superset: inclusion of a
+notice does not imply that a platform-specific component (for example MKL,
+CUDA or CoreML) is present in these browser artifacts. No notices from the
+separately installed Python ONNX Runtime 1.32.0 were used as a replacement.
+
+Sources retrieved 3 December 2026:
+- https://registry.npmjs.org/onnxruntime-web/1.31.1
+- https://unpkg.com/onnxruntime-web@1.31.1/?meta
+- https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@v1.31.1/LICENSE
+- https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@v1.31.1/ThirdPartyNotices.txt
+- https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@v1.31.1/cmake/deps.txt
+- https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@v1.31.1/cmake/onnxruntime_webassembly.cmake
+- https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.min.js.map
+- https://www.apache.org/licenses/LICENSE-2.0
+
+The v1.31.1 upstream repository resources returned 404 directly on GitHub in
+this environment; the version-pinned jsDelivr GitHub mirror supplied the
+upstream release texts. The exact npm package metadata and independently
+served npm file hashes match the existing distributed runtime artifacts.
+Hashes, source evidence and scope are recorded in
+docs/runtime-notice-audit.json and docs/THIRD_PARTY_NOTICES.md in the source
+repository. Retain all four notice/license files when redistributing this
+runtime. No third-party author endorses KachraSort.

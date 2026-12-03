@@ -1,69 +1,71 @@
-# KachraSort local review fixes — 2 December 2026
+# KachraSort — round-4 fixes
 
-Implemented the approved `docs/PRD_REVIEW_REMAINDER.md` for arbiter-hacks-v1. All persistent changes are inside this repository. No training, dataset download, model replacement, commit, push, deployment, registration, external draft saving or submission was performed.
+Recorded 3 December 2026. Local implementation pass for MUST FIX **#2, #3 and #4** in `../REVIEW4.md`, with `../NOTES.md` and the root `CLAUDE.md`/`AGENTS.md` read first. The owner explicitly pre-approved implementation and overwriting this file. This report replaces the earlier report; historical browser/deployment results in other documents are not results of this pass.
 
 ## Changes made and why
 
-- **Offline cache ownership:** page readiness asks the applicable worker for its cache identities and requires its complete shell, cached sample manifest, every listed sample, and the expected model/runtime cache. Assets from older or unrelated caches cannot fill gaps. Controller changes and overlapping checks cannot publish obsolete readiness.
-- **Worker isolation:** shell version is now `kachrasort-v12`. Fetches use that worker's own shell and the expected big-cache version. Activation removes only older numbered KachraSort shell caches, preserving unrelated caches and large-asset versions potentially needed by older clients.
-- **Validated recovery:** initial installation failures expose Retry, including workers already redundant when observed. A failed update preserves the previous shell. Retry targets only this application's registration and retains its controller. It can refill missing/truncated binaries even with an already loaded inference session, and request a shell repair. Shell repair checks the server's worker version, stages all downloads before writes, and preserves surviving files on failed downloads. Invalid/empty sample manifests fail installation or repair.
-- **Input/result association:** each image or camera selection invalidates older work immediately. Delayed image loads, image errors, inference results/errors and camera permission responses cannot replace the latest selection's advice. Superseded queued inputs are discarded and obsolete advice cannot be logged. Late camera streams are stopped.
-- **Claims and evidence:** README, page descriptions and the local submission draft distinguish supported model classes from manual sanitary/special-care checks; dataset evaluations from unmeasured household accuracy; and local work from deployed behavior. Existing metrics, model, samples and runtime files are preserved.
-- **Auditability:** added a manifest of existing artifact hashes, sample source IDs and currently verified dependency versions; a future reproduction recipe with explicit historical-provenance limits; confirmed license texts and attribution; and an unfilled household/device evaluation template.
+### #2 — stalled binary downloads recover through Retry
+
+- Added a **30,000 ms inactivity limit** to the model/WASM response wait and each streamed body read. A streamed download may take longer overall as long as another chunk arrives within the limit.
+- Timeout aborts the attempt and cancels a pending reader without waiting for cancellation to settle. Both files in a model-load attempt share cancellation, so a failed binary cannot leave its sibling running indefinitely.
+- Explicit promise settlement guards handle even mocked fetch/read operations that ignore abort: their late resolution cannot update progress, write stale data to the cache or initialise another inference session.
+- Failure hides progress, exposes **Retry download**, and releases `loading`. Retry starts a fresh attempt and reuses completed, correctly sized cached files. No working cache is cleared by the timeout.
+- Applied the same cancellation to binary-cache recovery when an inference session already exists. Its failed offline verification exposes **Retry offline setup** while preserving the session.
+- Reset byte progress for each model-load attempt. Existing queued-input behavior is retained.
+- If streaming is unavailable, the `arrayBuffer()` read has a 30-second bound because intermediate progress cannot be observed. Browser timers require the page to be executing; this is not a guarantee of wall-clock UI updates in a suspended tab.
+
+### #3 — primary offline wording is conditional
+
+- The initial progress explanation and first README explanation now state that downloads support on-device inference and offline use requires the **offline-ready indicator and retained browser storage**.
+- Removed the unsupported 19 MB encoded-transfer figure and permanently one-time-download wording from README/app copy.
+- The architecture description instead records the measured binary file total: **31,698,220 bytes, about 31.7 MB uncompressed**. This is not a network-transfer measurement.
+- A cache-write-failure regression confirms online inference can succeed while offline readiness remains incomplete and Retry remains available.
+
+### #4 — runtime notices accompany the shipped files
+
+- Checked the exact **onnxruntime-web 1.31.1** package identity against the existing tarball integrity and independently served npm file metadata. All three runtime file hashes match.
+- Inspected version-pinned upstream WebAssembly build/dependency definitions and the bundled JavaScript's Google helper notices.
+- Added `LICENSE`, `Apache-2.0.txt`, full upstream `ThirdPartyNotices.txt` and an authored `NOTICE.txt` under `public/vendor/ort/`.
+- Preserved the **complete release-wide upstream notice superset**, including native dependency/build-support notices. This avoids removing potentially applicable notices based on an incomplete link-map inference. It does not claim that optional native-platform components are in the browser binary or that a minimal SBOM was reconstructed.
+- Linked all four documents from Rules & about and included them in the offline shell.
+- Recorded source URLs, hashes, applicability and evidence limits in `docs/runtime-notice-audit.json`; retained the upstream dependency archive list in `docs/runtime-build-deps-1.31.1.txt`.
+- Updated the prior attribution document and manifest's obsolete unresolved-runtime-notice statement. No Python ONNX Runtime 1.32.0 notices were substituted.
+- Direct GitHub release resources returned 404 during inspection. The version-pinned jsDelivr GitHub mirror supplied the exact v1.31.1 upstream texts. Registry metadata supplied no source `gitHead`; no unavailable immutable build commit is claimed. Image/dataset/weight provenance limits remain explicitly separate.
+
+### Cache version
+
+`public/sw.js` shell version is now **kachrasort-v15** (previously v14). All four runtime notice files are in CORE. `kachrasort-big-1` is unchanged because neither binary changed. Worker tests were updated for v15 and verify failed notice installation/repair preserves prior working state.
 
 ## Files touched
 
-- Application: `public/app.js`, `public/sw.js`, `public/index.html`.
-- Tests: new `tests/app.test.mjs`; expanded `tests/sw.test.mjs` and `tests/smoke.mjs`. Smoke supports `PLAYWRIGHT_MODULE` to reuse an existing installation without adding an application dependency.
-- Documentation: `README.md`, approval status in `docs/PRD_REVIEW_REMAINDER.md`, new `docs/artifact_manifest.json`, `docs/THIRD_PARTY_NOTICES.md`, `docs/SUBMISSION_DRAFT.md`, `docs/HUMAN_EVALUATION_TEMPLATE.md`, and this report.
-- License texts: `docs/licenses/ONNX-Runtime-MIT.txt`, `Apache-2.0.txt`, `dataset-MIT.txt`, `torchvision-BSD-3-Clause.txt`.
+- Application: `public/app.js`, `public/index.html`, `public/sw.js`.
+- Runtime notice additions: `public/vendor/ort/LICENSE`, `public/vendor/ort/Apache-2.0.txt`, `public/vendor/ort/ThirdPartyNotices.txt`, `public/vendor/ort/NOTICE.txt`.
+- Regression suites: `tests/app.test.mjs`, `tests/static.test.mjs`, `tests/sw.test.mjs`, new `tests/runtime-notices.test.mjs`.
+- Documentation/evidence: `README.md`, `docs/THIRD_PARTY_NOTICES.md`, `docs/artifact_manifest.json`, new `docs/runtime-notice-audit.json`, new `docs/runtime-build-deps-1.31.1.txt`, this `CODEX_CHANGES.md`.
 
-## Tests and results
+## Verification
 
-Final dependency-free suite, Node **v26.8.2**:
+- Baseline: `node --test tests/*.test.mjs` — **78 passed**.
+- New timeout/claim regressions were run against the original implementation first: **5 failed**, exposing the hidden-Retry stall, missing cancellation and unconditional offline wording. Implemented the fixes and reran the full suite through green.
+- Final: `node --test tests/*.test.mjs` — **91 passed, 0 failed, 0 skipped**.
+- Added regressions cover a stalled response, a stream stalled after its first chunk, a stalled fallback body read, successful Retry after connectivity returns, late completions, sibling cancellation, completed-cache retention, a progressing 60-second stream, cache-write failures, stalled repair with an existing session, primary copy, notice identity/distribution and failed notice install/repair retention.
+- Read-only code review found no blocking issues. Its suggested existing-session repair regression was added and passes.
+- `git diff --check` passes.
+- Model SHA-256 remains **61faf9fa9333bb28ed87189adf5cb275261f79acfef2d68a20cb05285c8e1952**. The three existing runtime files retain their original hashes; the notice tests pin them. No model, model card, sample, rule mapping or training file changed. No retraining or new ML evaluation was performed.
 
-```sh
-node --test --experimental-test-coverage tests/app.test.mjs tests/sw.test.mjs
-```
+## Browser verification limits
 
-**72 passed, 0 failed, 0 skipped, 0 cancelled**: 35 app tests and 37 worker tests. Tests exercise the actual application/worker source in Node VM contexts with controlled DOM, inference, image, camera, registration and cache doubles. They are not real-browser inference or device tests. Targeted regressions were observed failing against the prior implementation before their fixes, including cache isolation, stale input, ready-session recovery and malformed manifest cases.
-
-| Check | Result |
-|---|---|
-| App regressions | **35/35 PASS**: named-cache completeness, old-controller fallback, exact-size assets, stale loads/errors/inference, queued latest selection, camera transitions, log guards, failed installation/retry UI, scoped retries, cache repair, concurrent readiness checks. |
-| Worker regressions | **37/37 PASS**: complete installation, cached-manifest consistency, partial-install failure, failed-update retention, cache isolation, binary validation/fallback, metadata protocol, same-version staged repair, invalid sample manifests. |
-| JavaScript syntax | **PASS**: `node --check` for app, worker and all three test files. |
-| Python syntax | **PASS**: `ast.parse` for all six `training/*.py` scripts using system Python 3.15.2; no training/download/evaluation scripts executed. |
-| Public JSON | **PASS**: all `public/**/*.json` parse. |
-| Artifact identity | **PASS**: all 14 artifact entries and 20 sample entries match the manifest's byte sizes and SHA-256 values. The shipped ONNX remains `61faf9fa9333bb28ed87189adf5cb275261f79acfef2d68a20cb05285c8e1952`. |
-| Existing sample/split audit | **PASS**: all 20 sample JPEGs reproduced byte-identically in memory from existing cached data and seeded selection; split counts 13,679 / 3,023 / 3,060; no saved dHash group crosses splits; saved test indices match the split. This is not proof of semantic independence or a new accuracy evaluation. |
-| Runtime attribution | **PASS**: three vendored runtime files byte-match the existing official npm 1.31.1 tarball; current local Python/package versions recorded. Exact transitive-notice limitation below. |
-| Patch whitespace | **PASS**: `git diff --check`. |
-
-**Coverage limitation:** Node's experimental coverage command printed an empty source-file table and an aggregate 100%. These VM tests did not produce usable application coverage instrumentation; that number is not a coverage result. An 80% application coverage target has **not** been established.
-
-## Browser suite — blocked, not green
-
-Attempted the full supplied suite, including the new delayed-inference selection regression, by reusing the existing Playwright installation:
+Tried the existing local browser suite without installing dependencies:
 
 ```sh
-PLAYWRIGHT_MODULE=/tmp/pw/node_modules/playwright/index.mjs node tests/smoke.mjs http://127.0.0.1:8080/
+python3 -m http.server 8080 --bind 127.0.0.1 --directory public
+PLAYWRIGHT_MODULE=/private/tmp/pw/node_modules/playwright/index.mjs node tests/smoke.mjs http://127.0.0.1:8080/
 ```
 
-It exits **1 before test execution**. Chromium aborts at `base/apple/mach_port_rendezvous_mac.cc:159`: `bootstrap_check_in ... Permission denied (1100)`. Separately, `python3 -m http.server 8080 --bind 127.0.0.1 --directory public` exits **1**, with `PermissionError: [Errno 1] Operation not permitted` at socket bind. No dependencies or browsers were installed. No approval escalation or deployment was attempted to bypass these restrictions.
+The server was blocked at socket bind with `PermissionError: [Errno 1] Operation not permitted`. Chromium failed before navigation with `bootstrap_check_in ... Permission denied (1100)`. Therefore **no browser smoke tests completed in this pass**. The Node VM/static regressions do not establish physical-phone/Safari behavior, real download timings, household accuracy or 80% application coverage. No fresh live-site verification is claimed.
 
-The full project suite therefore cannot honestly be called all-green in this environment. Real browser sample inference, Live/fake-camera behavior, offline reload, first-visit request counts, mobile layout and the added browser race regression remain unverified for this revision. Historical smoke/live observations in reviews do not substitute for this run.
+## Scope and next step
 
-## Skipped items and reasons
+Changes are local only. **No commit, push, deployment, registration, terms acceptance, draft submission or final submission occurred.** No credentials were changed and no secrets were added. MUST FIX #1 (owner's public video) is outside this requested pass and remains pending.
 
-- **Exact ONNX Runtime Web 1.31.1 transitive notices:** the existing npm tarball contains neither LICENSE nor ThirdPartyNotices. Exact-tag upstream retrieval could not be verified here. Complete confirmed MIT/Apache/BSD texts and embedded attribution are retained; the installed Python runtime's different-version notices were not presented as the Web release's notices. Resolve the remaining inventory before publication; see `docs/THIRD_PARTY_NOTICES.md`.
-- **Historical converted-parquet revision / training lockfile:** unavailable from existing evidence. The manifest records hashes and the known dataset-card revision separately, with unknown historical export revision explicitly null. No invented pin or bit-exact retraining claim.
-- **Household evaluation, independent disposal labels, real camera/phone/Safari checks, language review, timing and waste-reduction evidence:** require actual owner-run observation; template deliberately unfilled. No participants or measurements fabricated.
-- **Parent `SUBMISSION_PACKAGE.md`, `NOTES.md`, sprint `STATUS.md`:** outside the authorized writable folder. Corrected submission copy is `docs/SUBMISSION_DRAFT.md`; parent synchronization remains owner work. Historical reviews were preserved.
-- **Video, deployment and external submission:** explicitly outside scope. No live verification of these changes, video recording/upload, Devpost interaction, commit or push.
-
-## Risks and next recommended step
-
-Cache version and size checks are not cryptographic content validation. Shell repair assumes the host serves assets consistently for a worker version; future shell changes must bump that version and binary changes must bump BIG. Browser storage can still be evicted or unavailable. Dataset accuracy is not household handling accuracy; unsupported items can remain confidently misclassified despite the manual warning.
-
-Run `node tests/app.test.mjs`, `node tests/sw.test.mjs` and the full browser suite in an environment that permits Chromium and a localhost server. Then record actual device/household checks in the template, resolve exact-release runtime notices, synchronize the parent draft, and arrange deployment/video separately. Those steps require new evidence; they are not completed here.
+Next recommended step: review this diff and run the existing browser suite in an environment that permits localhost and Chromium. On a real target browser, stall the binary response and then its body separately, confirm Retry, restore connectivity, and check offline-ready before an offline reload. Any eventual publication remains an owner action.

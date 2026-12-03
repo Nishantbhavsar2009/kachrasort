@@ -17,7 +17,7 @@ India's Solid Waste Management Rules, 2026 ask every household to separate waste
 4. Open **Model card** for the held-out confusion matrix and per-class table.
 
 ## How the AI works
-Photo -> centre crop to 224 x 224 -> **MobileNetV3-Large fine-tuned on 10 waste classes** (16.8 MB ONNX) running in **ONNX Runtime Web (WASM) inside the browser** -> temperature-scaled probabilities -> if the top score is under the validation-chosen 0.63 bar the answer is **"Not sure"** and no stream is suggested -> otherwise `public/rules.json` maps the class to a stream -> a safety check is shown on every result. The model and runtime download once (about 19 MB) and then the app works offline. There is no backend; photos never leave the browser.
+Photo -> centre crop to 224 x 224 -> **MobileNetV3-Large fine-tuned on 10 waste classes** (16.8 MB ONNX) running in **ONNX Runtime Web (WASM) inside the browser** -> temperature-scaled probabilities -> if the top score is under the validation-chosen 0.63 bar the answer is **"Not sure"** and no stream is suggested -> otherwise `public/rules.json` maps the class to a stream -> a safety check is shown on every result. Downloads for on-device inference; offline use is available after the offline-ready indicator, while browser storage is retained. There is no backend; photos never leave the browser.
 
 ## Honest results
 | What was measured | Result |
@@ -34,6 +34,8 @@ A browser-only prototype for **10 dataset classes**: battery, biological, cardbo
 
 ## Deployment status
 The live site is deployed from this repository's `master` branch with `vercel --prod --yes` (static files in `public/`). On 2 December 2026 the live site was checked against the latest commit: its files match and it serves service-worker shell `kachrasort-v14` (redeployed the same night after an accessibility/performance pass; the 15-test browser suite passed on the live URL). Earlier text in this README said review changes were "local and not deployed"; that is no longer true and was removed.
+
+The 3 December round-4 fixes described in `CODEX_CHANGES.md` are **local only**, with shell `kachrasort-v15`. This pass did not commit, push, deploy or recheck the live site; the paragraph above records the earlier deployment.
 
 ---
 
@@ -75,6 +77,8 @@ The service worker precaches the app shell and all samples; the page caches the 
 
 Offline still depends on browser storage availability and retention. Do not claim real-phone or Safari support from Chromium emulation. Use the [unfilled device/household evaluation template](docs/HUMAN_EVALUATION_TEMPLATE.md) to record actual checks.
 
+Binary downloads offer **Retry download after 30 seconds without a response or another body chunk**. Each incoming chunk resets the inactivity limit, so a progressing streamed download can take longer than 30 seconds overall. A stalled attempt is aborted, pending sibling downloads are cancelled, and completed cached files are retained for Retry. If streaming is unavailable, the complete `arrayBuffer()` body read has the same 30-second limit because progress cannot be observed. Online inference may still work when cache writes fail; that does not establish offline readiness.
+
 ## Run locally
 ```bash
 cd public && python3 -m http.server 8080    # open http://localhost:8080  (camera works on localhost)
@@ -113,9 +117,7 @@ This is a future-run recipe, **not work performed during this review fix** and n
 ## Tests
 
 ```bash
-node tests/app.test.mjs
-node tests/sw.test.mjs
-node tests/static.test.mjs   # stream-colour contrast, nav landmark, inline CSS, precached files exist
+node --test tests/*.test.mjs
 # In a separate terminal: cd public && python3 -m http.server 8080
 node tests/smoke.mjs http://localhost:8080/
 ```
@@ -125,9 +127,9 @@ The browser suite needs Playwright and its Chromium browser. It can reuse an exi
 Historical independent reviews are preserved in `docs/REVIEW.md` and `docs/REVIEW2.md`; they are not a fresh review of these fixes. An [unfilled human evaluation template](docs/HUMAN_EVALUATION_TEMPLATE.md) accompany this revision.
 
 ## Architecture
-Static site only: `index.html` + `app.js` -> ONNX Runtime Web (vendored, single-threaded WASM) -> `model/kachrasort.onnx`. On the first visit the page downloads the model and the WASM runtime **once** (about 19 MB over the wire, with a progress bar) into its own cache (`kachrasort-big-*`); `sw.js` precaches only the small app shell and samples and serves the big files from the page's cache when offline. (Earlier versions downloaded them twice, once for the page and once for the service worker.) COOP/COEP headers are set in `vercel.json`. Sample taps made while the model is still downloading are queued and answered when it is ready.
+Static site only: `index.html` + `app.js` -> ONNX Runtime Web (vendored, single-threaded WASM) -> `model/kachrasort.onnx`. The page downloads the model and WASM runtime with a progress bar and tries to retain them in its own cache (`kachrasort-big-*`); valid cached files are reused. The two binary files total 31,698,220 bytes (about 31.7 MB uncompressed); no encoded network-transfer size is claimed. `sw.js` precaches the app shell, runtime notices and samples and serves the big files from the page's cache when offline. Offline use requires the offline-ready indicator and retained browser storage. COOP/COEP headers are set in `vercel.json`. Sample taps made while the model is still downloading are queued and answered when it is ready.
 Camera frames and uploads never leave the browser; there is no backend.
 
 ## Third-party
 
-See [third-party notices](docs/THIRD_PARTY_NOTICES.md) for complete confirmed MIT, Apache-2.0 and torchvision BSD license texts, dataset attribution and unresolved exact-release notice/provenance checks. External evaluation data is CC BY 4.0 per its source card and is not bundled. The notices distinguish software licensing from unverified upstream image rights. Project code was written during the hackathon period.
+See [third-party notices](docs/THIRD_PARTY_NOTICES.md) for MIT, Apache-2.0 and torchvision BSD texts, dataset attribution and remaining image/weight provenance limits. The unchanged ONNX Runtime Web 1.31.1 files now ship alongside their MIT licence, Apache-2.0 text, complete exact-release upstream third-party notice superset and distribution explanation, also cached offline and linked from the app. The [runtime notice audit](docs/runtime-notice-audit.json) records version-pinned sources, hashes and applicability limits; mirrored upstream release notices are not a minimal linked-component inventory. External evaluation data is CC BY 4.0 per its source card and is not bundled. Project code was written during the hackathon period.

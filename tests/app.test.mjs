@@ -12,6 +12,25 @@ const sizes = { "model/kachrasort.onnx": 16849368, "vendor/ort/ort-wasm-simd-thr
 const core = ["index.html", "app.js", "rules.json", "vendor/ort/ort.min.js", "vendor/ort/ort-wasm-simd-threaded.mjs", "model/model_card.json", "model/external_check.json", "samples/index.json"];
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 function deferred() { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; }
+function clock() {
+  let time = 0, next = 0;
+  const timers = new Map();
+  return {
+    setTimeout(fn, ms) { const id = ++next; timers.set(id, { at: time + ms, fn }); return id; },
+    clearTimeout(id) { timers.delete(id); },
+    async advance(ms) {
+      const end = time + ms;
+      await tick();
+      for (;;) {
+        const due = [...timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        time = due[1].at; timers.delete(due[0]); due[1].fn(); await tick();
+      }
+      time = end; await tick();
+    },
+    get size() { return timers.size; },
+  };
+}
 function response(size = 1, json) { return { ok: true, headers: { get: () => "application/octet-stream" }, arrayBuffer: async () => new ArrayBuffer(size), json: async () => json, clone() { return this; } }; }
 function worker(info = { shell: "kachrasort-v12", big: "kachrasort-big-1", core }) {
   return { state: "activated", postMessage(message, ports) { assert.equal(message.type, "CACHE_INFO"); ports[0].postMessage(info); } };
@@ -43,12 +62,12 @@ function harness(options = {}) {
   const navigator = { onLine: true, serviceWorker, mediaDevices: { getUserMedia: async () => { throw new Error("unexpected camera request"); } } };
   const context = vm.createContext({
     document: { getElementById: element, createElement: element, querySelectorAll: (selector) => selector === ".askbtns button" ? buttons : [] },
-    window: { caches }, caches, navigator, location: { href, origin: new URL(href).origin }, URL, Response, MessageChannel,
+    window: { caches }, caches, navigator, location: { href, origin: new URL(href).origin }, URL, Response, MessageChannel, AbortController,
     Image: class { constructor() { images.push(this); this.naturalWidth = this.naturalHeight = 224; } },
-    fetch: async (url) => { requests.push(String(url)); if (options.fetch) return options.fetch(url); throw new Error("unexpected fetch: " + url); },
+    fetch: async (url, init) => { requests.push(String(url)); if (options.fetch) return options.fetch(url, init); throw new Error("unexpected fetch: " + url); },
     localStorage: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) },
     ort: { Tensor: class {} }, console: { warn() {}, error() {} }, addEventListener() {},
-    setTimeout, clearTimeout, setInterval, clearInterval, innerHeight: 1000, matchMedia: () => ({ matches: true }),
+    setTimeout, clearTimeout, setInterval, clearInterval, ...options.timers, innerHeight: 1000, matchMedia: () => ({ matches: true }),
   });
   vm.runInContext(source, context, { filename: "app.js" });
   return { context, elements, element, images, stores, cache, cacheCalls, requests, navigator, buttons, storage, run: (code) => vm.runInContext(code, context) };
@@ -121,6 +140,86 @@ test("bigAsset rejects incomplete network downloads", async () => {
   const h = harness({ fetch: async () => response(3) });
   await assert.rejects(h.run('bigAsset("model/kachrasort.onnx")'), /incomplete/);
   assert.equal(h.stores.get("kachrasort-big-1")?.has(absolute("model/kachrasort.onnx")) || false, false);
+});
+for (const phase of ["response", "stream", "arrayBuffer"]) {
+  test(`a stalled model ${phase} exposes Retry in 30 seconds and ignores late completion after recovery`, async () => {
+    const timers = clock(), late = deferred(); let online = false, signal, cancelled = 0, reads = 0, sessions = 0;
+    const h = harness({ timers, fetch: async (url, init) => {
+      if (online) return response(sizes["model/kachrasort.onnx"]);
+      signal = init?.signal;
+      if (phase === "response") return late.promise;
+      if (phase === "arrayBuffer") return { ...response(), arrayBuffer: () => late.promise };
+      return { ...response(), body: { getReader: () => ({
+        read: () => ++reads === 1 ? Promise.resolve({ done: false, value: new Uint8Array(10) }) : late.promise,
+        cancel: () => { cancelled++; return new Promise(() => {}); }, releaseLock() {},
+      }) } };
+    } });
+    completeCache(h); h.stores.get("kachrasort-big-1").delete(absolute("model/kachrasort.onnx"));
+    const workingWasm = h.stores.get("kachrasort-big-1").get(absolute("vendor/ort/ort-wasm-simd-threaded.wasm"));
+    h.context.ort.env = { wasm: {} }; h.context.ort.InferenceSession = { create: async () => { sessions++; return {}; } };
+    h.navigator.serviceWorker.getRegistration = async () => undefined;
+    h.run("rules = {}; loadModel(); checkOffline();"); await tick();
+    assert.equal(h.element("btn-model-retry").hidden, true);
+    await timers.advance(29999);
+    assert.equal(h.element("btn-model-retry").hidden, true, "do not time out early");
+    await timers.advance(1);
+    assert.equal(h.element("btn-model-retry").hidden, false, "a stalled download must expose Retry");
+    assert.match(h.element("status").textContent, /30 seconds|stalled/i);
+    assert.equal(signal.aborted, true); assert.equal(h.run("loading"), null);
+    assert.equal(cancelled, phase === "stream" ? 1 : 0);
+    assert.equal(h.stores.get("kachrasort-big-1").get(absolute("vendor/ort/ort-wasm-simd-threaded.wasm")), workingWasm);
+    assert.equal(h.stores.get("kachrasort-big-1").has(absolute("model/kachrasort.onnx")), false);
+    online = true; await h.element("btn-model-retry").listeners.click();
+    assert.equal(sessions, 1); assert.equal(h.element("net").textContent, "offline-ready");
+    const status = h.element("status").textContent, cached = h.stores.get("kachrasort-big-1").get(absolute("model/kachrasort.onnx"));
+    late.resolve(phase === "response" ? response(sizes["model/kachrasort.onnx"]) : phase === "stream" ? { done: false, value: new Uint8Array(123) } : new ArrayBuffer(123));
+    await tick(); await timers.advance(40000);
+    assert.equal(sessions, 1); assert.equal(h.element("status").textContent, status);
+    assert.equal(h.stores.get("kachrasort-big-1").get(absolute("model/kachrasort.onnx")), cached);
+    assert.equal(h.element("dl").hidden, true); assert.equal(h.element("btn-model-retry").hidden, true);
+    assert.equal(timers.size, 0);
+  });
+}
+test("a slow binary stream can progress for over 30 seconds without timing out", async () => {
+  const timers = clock(), chunks = []; let cancelled = 0;
+  const h = harness({ timers, fetch: async () => ({ ...response(), body: { getReader: () => ({
+    read: () => { const chunk = deferred(); chunks.push(chunk); return chunk.promise; },
+    cancel: async () => { cancelled++; }, releaseLock() {},
+  }) } }) });
+  const download = h.run('bigAsset("model/kachrasort.onnx")'); await tick();
+  for (const n of [10, 10, sizes["model/kachrasort.onnx"] - 20]) {
+    await timers.advance(20000); chunks.shift().resolve({ done: false, value: new Uint8Array(n) }); await tick();
+  }
+  chunks.shift().resolve({ done: true });
+  assert.equal((await download).byteLength, sizes["model/kachrasort.onnx"]);
+  assert.equal(cancelled, 0); assert.equal(timers.size, 0);
+});
+test("a failed binary cancels its pending sibling and late data cannot update progress or cache", async () => {
+  const timers = clock(), late = deferred(); let wasmSignal;
+  const h = harness({ timers, fetch: async (url, init) => {
+    if (String(url).endsWith(".onnx")) return response(3);
+    wasmSignal = init.signal; return late.promise;
+  } });
+  await h.run("loadModel()");
+  assert.equal(wasmSignal.aborted, true); assert.equal(h.run("loading"), null);
+  const progress = h.element("dl").textContent;
+  late.resolve(response(sizes["vendor/ort/ort-wasm-simd-threaded.wasm"])); await tick();
+  assert.equal(h.element("dl").textContent, progress);
+  assert.equal(h.stores.get("kachrasort-big-1").size, 0); assert.equal(timers.size, 0);
+});
+test("cache-write failure permits online inference but never advertises offline-ready", async () => {
+  const timers = clock();
+  const h = harness({ timers, fetch: async (url) => response(sizes[String(url).endsWith(".onnx") ? "model/kachrasort.onnx" : "vendor/ort/ort-wasm-simd-threaded.wasm"]) });
+  completeCache(h); h.stores.set("kachrasort-big-1", new Map());
+  const open = h.context.caches.open;
+  h.context.caches.open = async (name) => ({ ...await open(name), put: async () => { throw new Error("storage quota exceeded"); } });
+  h.context.ort.env = { wasm: {} }; h.context.ort.InferenceSession = { create: async () => ({}) };
+  await h.run("loadModel()"); assert.equal(h.run("!!session"), true);
+  const check = h.run("checkOffline()"); await timers.advance(10000); await check;
+  assert.match(h.element("net").textContent, /incomplete/); assert.equal(h.element("btn-retry").hidden, false);
+  h.run("showProgress()");
+  assert.match(h.element("dl").textContent, /offline-ready.*storage.*retained/i);
+  assert.doesNotMatch(h.element("dl").textContent, /first visit only|then it works offline|19 MB/i);
 });
 test("an older image load cannot replace the latest selected image", async () => {
   const h = harness(); const runs = inference(h);
@@ -329,6 +428,26 @@ test("retry repairs evicted or truncated large cached assets even while model se
     const hit = await h.cache("kachrasort-big-1").match(absolute(path));
     assert.ok(hit); assert.equal((await hit.arrayBuffer()).byteLength, size);
   }
+});
+
+test("a stalled offline-binary repair preserves the ready session and recovers on the next Retry", async () => {
+  const timers = clock(), late = deferred(); let online = false, abortedSignal;
+  const h = harness({ timers, fetch: async (url, init) => {
+    if (online) return response(sizes["model/kachrasort.onnx"]);
+    abortedSignal = init.signal; return late.promise;
+  } });
+  completeCache(h); h.stores.get("kachrasort-big-1").delete(absolute("model/kachrasort.onnx"));
+  h.navigator.serviceWorker.getRegistration = async () => undefined;
+  h.run("rules = {}; session = {};"); const readySession = h.run("session");
+  const stalled = h.run("retryAll()"); await timers.advance(40000); await stalled;
+  assert.equal(abortedSignal.aborted, true); assert.equal(h.run("session"), readySession);
+  assert.match(h.element("net").textContent, /incomplete/); assert.equal(h.element("btn-retry").hidden, false);
+  online = true; await h.element("btn-retry").listeners.click();
+  assert.equal(h.element("net").textContent, "offline-ready"); assert.equal(h.run("session"), readySession);
+  const cached = h.stores.get("kachrasort-big-1").get(absolute("model/kachrasort.onnx"));
+  late.resolve(response(3)); await tick();
+  assert.equal(h.stores.get("kachrasort-big-1").get(absolute("model/kachrasort.onnx")), cached);
+  assert.equal(h.element("dl").hidden, true); assert.equal(timers.size, 0);
 });
 
 test("retry asks only its own active worker to repair an incomplete shell and recovers readiness", async () => {

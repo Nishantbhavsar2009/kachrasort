@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "recorded_on": "2026-12-03",
+  "package": {
+    "name": "onnxruntime-web",
+    "version": "1.31.1",
+    "source_url": "https://registry.npmjs.org/onnxruntime-web/1.31.1",
+    "tarball_url": "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.31.1.tgz",
+    "integrity": "sha512-5GeH+bWQ+HxM10z7erGlsWqryrwMbSvm/1tkIsKTT48g0fI19VXVVC435t4t7VsPdSQeS7NmuZPXrQ73k82URw==",
+    "license": "MIT",
+    "metadata_git_head": "Not provided by the exact registry version metadata."
+  },
+  "version": "1.31.1",
+  "distribution_policy": "Preserve the full upstream release notice superset.",
+  "runtime_files": [
+    {
+      "path": "public/vendor/ort/ort.min.js",
+      "bytes": 371810,
+      "sha256": "cb76ed9827dd1f2c96fcf902f04aa5a8eb0958b7c6bf8a244b362d06e9104797",
+      "source_url": "https://unpkg.com/onnxruntime-web@1.31.1/dist/ort.min.js",
+      "evidence": "Exact npm package metadata file SHA-256 matches; separately fetched CDN JS text also byte-matches."
+    },
+    {
+      "path": "public/vendor/ort/ort-wasm-simd-threaded.mjs",
+      "bytes": 24738,
+      "sha256": "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3",
+      "source_url": "https://unpkg.com/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.mjs",
+      "evidence": "Exact npm package metadata file SHA-256 matches."
+    },
+    {
+      "path": "public/vendor/ort/ort-wasm-simd-threaded.wasm",
+      "bytes": 14848852,
+      "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d",
+      "source_url": "https://unpkg.com/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm",
+      "evidence": "Exact npm package metadata file SHA-256 matches; binary contains version string 1.31.1."
+    }
+  ],
+  "notice_files": [
+    {
+      "path": "public/vendor/ort/LICENSE",
+      "bytes": 1073,
+      "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+      "source_url": "https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@v1.31.1/LICENSE",
+      "scope": "Complete version-pinned upstream Microsoft MIT license."
+    },
+    {
+      "path": "public/vendor/ort/Apache-2.0.txt",
+      "bytes": 11357,
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "source_url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "scope": "Complete Apache-2.0 text, also present in docs/licenses/Apache-2.0.txt; covers embedded Google helper notices."
+    },
+    {
+      "path": "public/vendor/ort/ThirdPartyNotices.txt",
+      "bytes": 338088,
+      "sha256": "143764b952fdb1a7c69ce653bfba74a7744d6a8a573bfb73e235fba356c83de3",
+      "source_url": "https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@v1.31.1/ThirdPartyNotices.txt",
+      "scope": "Complete unabridged version-pinned upstream release-wide notice superset, including native libraries and build support; not a claim every component is linked into WASM."
+    },
+    {
+      "path": "public/vendor/ort/NOTICE.txt",
+      "bytes": 2335,
+      "sha256": "18566a9c45b8d888cbaaacf650497d50a3e9e58bcec9e58c62556c5b86a8862b",
+      "source_url": "local:public/vendor/ort/NOTICE.txt",
+      "source_kind": "locally_authored",
+      "scope": "KachraSort distribution scope and source explanation; locally authored, not represented as upstream text."
+    }
+  ],
+  "evidence": [
+    {
+      "source_url": "https://unpkg.com/onnxruntime-web@1.31.1/?meta",
+      "result": "All three runtime sizes and SHA-256 values match. This exact 511-file npm package lists no LICENSE, NOTICE, ThirdPartyNotices or __commit.txt."
+    },
+    {
+      "source_url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.min.js.map",
+      "result": "Read complete 104-entry source-path list from source map header (full source map response exceeds tool size limit); six 3rd-party Google helpers are bundled. Original Google 2019/2020/2021 Apache notices remain embedded in ort.min.js.",
+      "bundled_google_helpers": [
+        "../lib/wasm/jsep/webgpu/ops/3rd-party/activation_util.ts",
+        "../lib/wasm/jsep/webgpu/ops/3rd-party/conv_util.ts",
+        "../lib/wasm/jsep/webgpu/ops/3rd-party/matmul_packed_webgpu.ts",
+        "../lib/wasm/jsep/webgpu/ops/3rd-party/conv2d_mm_webgpu.ts",
+        "../lib/wasm/jsep/webgpu/ops/3rd-party/conv3d_naive_webgpu.ts",
+        "../lib/wasm/jsep/webgpu/ops/3rd-party/conv_backprop_webgpu.ts"
+      ]
+    },
+    {
+      "source_url": "https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@v1.31.1/cmake/deps.txt",
+      "local_copy": "docs/runtime-build-deps-1.31.1.txt",
+      "bytes": 8219,
+      "sha256": "ff3ae70274f3f4e1c8dec41acde16fffa2b904965e390795f771100b20646c2c",
+      "result": "Version-pinned upstream dependency versions and source archive SHA-1 pins retained for inspecting the release."
+    },
+    {
+      "source_url": "https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@v1.31.1/cmake/onnxruntime_webassembly.cmake",
+      "result": "WebAssembly target explicitly links protobuf, ONNX, onnxruntime common/flatbuffers/graph/framework/session/MLAS, re2; XNNPACK and other providers are conditional."
+    },
+    {
+      "source_url": "https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@v1.31.1/cmake/external/onnxruntime_external_deps.cmake",
+      "result": "Inspected release native dependency setup including Abseil, protobuf, Eigen, FlatBuffers and optional platform dependencies."
+    }
+  ],
+  "applicability": [
+    "ort.min.js and generated .mjs are Microsoft MIT; bundled Google helpers retain Apache-2.0 copyright notices.",
+    "The full exact-release upstream notice file supplies the native dependency attribution/license texts, including protobuf, ONNX, Eigen, Microsoft GSL, re2, FlatBuffers, Abseil, SafeInt, emsdk and optional dependencies.",
+    "Retaining the complete release-wide upstream file avoids removing a potentially applicable notice based on an incomplete link-map inference.",
+    "The selected app backend is WASM; JavaScript helper code present in the shipped bundle still receives attribution even when not executed.",
+    "No notices from Python ONNX Runtime 1.32.0 were substituted."
+  ],
+  "limitations": [
+    "Direct GitHub repository/tag/raw resources returned 404. Exact version-pinned GitHub source texts were retrieved from the jsDelivr CDN mirror; this is mirrored upstream source rather than a currently accessible GitHub checkout.",
+    "The npm registry version metadata supplies no gitHead and the npm file inventory supplies no __commit.txt; no immutable source commit is invented.",
+    "This audit preserves the exact-release upstream notice superset; it is not a reconstructed minimal linked-component SBOM, independent legal opinion, or an audit of dataset/image/weight rights."
+  ]
+}

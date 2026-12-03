@@ -35,3 +35,10 @@ test("every file the service worker precaches exists in public/", () => {
   const core = JSON.parse(sw.match(/const CORE = (\[[^\]]+\]);/)[1]);
   for (const p of core) if (p !== "./") assert.ok(fs.existsSync(pub(p)), "missing precached file " + p);
 });
+
+test("primary offline copy requires readiness and retained storage without an unmeasured transfer claim", () => {
+  const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const app = fs.readFileSync(pub("app.js"), "utf8");
+  assert.match(readme.split("## Honest results")[0], /offline use is available after the offline-ready indicator, while browser storage is retained/i);
+  for (const copy of [readme, app]) assert.doesNotMatch(copy, /first visit only|then (?:the app |it )?works offline|about 19 MB|19 MB over the wire/i);
+});

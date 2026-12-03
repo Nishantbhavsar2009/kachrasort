@@ -382,7 +382,7 @@
       "ort-wasm-simd-threaded.mjs": true,
       "ort.min.js": true
     },
-    "notice_limitation": "The cached onnxruntime-web tarball contains no LICENSE or ThirdPartyNotices file. MIT text copied from installed Microsoft ONNX Runtime LICENSE; embedded Google Apache-2.0 notices preserved in ort.min.js. Exact 1.31.1 upstream full transitive notice could not be verified in this environment."
+    "notice_verification": "3 December 2026 addendum: exact v1.31.1 upstream LICENSE and full ThirdPartyNotices retrieved through the version-pinned jsDelivr GitHub mirror, with package metadata/file hash checks. Full release notice superset, MIT and Apache-2.0 texts now accompany the unchanged runtime in public/vendor/ort/. See runtime-notice-audit.json for source evidence, hashes and applicability scope; Python runtime 1.32.0 notices were not substituted."
   },
   "pretrained_checkpoint": {
     "cache_filename": "mobilenet_v3_large-5c1a4163.pth",

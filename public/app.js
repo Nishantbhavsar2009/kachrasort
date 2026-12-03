@@ -24,41 +24,67 @@ function el(tag, props = {}, kids = []) {
 }
 
 // ---------- boot ----------
-// The two big files (model + WASM runtime) are downloaded ONCE by the page, with a progress bar, and stored in a
-// page-owned cache. The service worker serves them from there when offline, so a first visit no longer downloads
-// them twice (once for the page, once for the service worker's precache). Bump BIG when either file changes.
+// The page downloads the two big files (model + WASM runtime), reusing a page-owned cache when available.
+// The service worker reads that cache instead of downloading a second copy. Bump BIG when either file changes.
 const BIG = "kachrasort-big-1";
 const BIG_FILES = { "model/kachrasort.onnx": 16849368, "vendor/ort/ort-wasm-simd-threaded.wasm": 14848852 };
+const DOWNLOAD_IDLE_MS = 30000;
 const got = {};
 function showProgress() {
   const tot = Object.values(BIG_FILES).reduce((a, b) => a + b, 0), have = Object.values(got).reduce((a, b) => a + b, 0), pct = Math.min(99, Math.round((100 * have) / tot));
   // Own line, so it never overwrites status messages (queued tap, camera errors, results).
-  $("dl").textContent = `Downloading the on-device AI model: ${pct}% (first visit only, about 19 MB; then it works offline). You can tap a sample now.`;
+  $("dl").textContent = `Downloading for on-device inference: ${pct}%. Offline use is available after the offline-ready indicator, while browser storage is retained. You can tap a sample now.`;
   $("bar").value = pct; $("bar").hidden = false; $("dl").hidden = false;
 }
-async function bigAsset(path) {
+// Bound each response/body wait, not the total transfer. Race explicitly so even a late response or
+// reader that ignores abort cannot strand loading or publish into a newer attempt.
+function downloadStep(receive, controller) {
+  const { signal } = controller;
+  return new Promise((resolve, reject) => {
+    let timer, settled = false;
+    const finish = (err, value) => {
+      if (settled) return;
+      settled = true; clearTimeout(timer); signal.removeEventListener("abort", aborted);
+      err ? reject(err) : resolve(value);
+    };
+    const aborted = () => finish(signal.reason);
+    if (signal.aborted) return aborted();
+    signal.addEventListener("abort", aborted, { once: true });
+    timer = setTimeout(() => controller.abort(new Error("Download stalled: no data for 30 seconds")), DOWNLOAD_IDLE_MS);
+    Promise.resolve().then(() => { signal.throwIfAborted(); return receive(); }).then((value) => finish(null, value), (err) => finish(err));
+  });
+}
+async function bigAsset(path, controller = new AbortController()) {
+  const { signal } = controller;
   const url = new URL(path, location.href).href;
   if ("caches" in window) {
     try {
       const c = await caches.open(BIG), hit = await c.match(url);
       if (hit && hit.ok) {
         const buf = await hit.arrayBuffer();
-        if (buf.byteLength === BIG_FILES[path]) { got[path] = buf.byteLength; return buf; }
+        if (buf.byteLength === BIG_FILES[path]) { signal.throwIfAborted(); got[path] = buf.byteLength; return buf; }
         await c.delete(url);
       }
     } catch (e) { console.warn("could not read cached asset", path, e); }
   }
   // no-store: avoids Chromium incognito in-memory HTTP cache write failures on big files (ERR_CACHE_WRITE_FAILURE)
-  const r = await fetch(url, { cache: "no-store" });
+  signal.throwIfAborted();
+  const r = await downloadStep(() => fetch(url, { cache: "no-store", signal }), controller);
   if (!r.ok) throw new Error(path + " HTTP " + r.status);
   let buf;
   if (r.body && r.body.getReader) {
     const rd = r.body.getReader(), parts = []; let n = 0;
-    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; got[path] = n; showProgress(); }
+    const cancel = () => { rd.cancel(signal.reason).catch(() => {}); };
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      for (;;) { const { done, value } = await downloadStep(() => rd.read(), controller); if (done) break; parts.push(value); n += value.length; got[path] = n; showProgress(); }
+    } finally { signal.removeEventListener("abort", cancel); }
     const u8 = new Uint8Array(n); let o = 0; for (const x of parts) { u8.set(x, o); o += x.length; } buf = u8.buffer;
-  } else buf = await r.arrayBuffer();
+  } else buf = await downloadStep(() => r.arrayBuffer(), controller);
+  signal.throwIfAborted();
   if (BIG_FILES[path] && buf.byteLength !== BIG_FILES[path]) throw new Error(path + " is incomplete (" + buf.byteLength + " bytes)");
-  if ("caches" in window) { try { const c = await caches.open(BIG); await c.put(url, new Response(buf.slice(0), { headers: { "Content-Type": r.headers.get("Content-Type") || "application/octet-stream" } })); } catch (e) { console.warn("could not cache", path, e); } }
+  if ("caches" in window) { try { const c = await caches.open(BIG); signal.throwIfAborted(); await c.put(url, new Response(buf.slice(0), { headers: { "Content-Type": r.headers.get("Content-Type") || "application/octet-stream" } })); } catch (e) { console.warn("could not cache", path, e); } }
+  signal.throwIfAborted();
   return buf;
 }
 async function boot() {
@@ -72,9 +98,11 @@ let loading = null;
 function loadModel() { if (session) return Promise.resolve(); if (!loading) loading = loadModelOnce().finally(() => { loading = null; }); return loading; }
 async function loadModelOnce() {
   $("btn-model-retry").hidden = true;
+  const controller = new AbortController();
   try {
+    for (const path of Object.keys(BIG_FILES)) got[path] = 0;
     showProgress();
-    const [model, wasm] = await Promise.all([bigAsset("model/kachrasort.onnx"), bigAsset("vendor/ort/ort-wasm-simd-threaded.wasm")]);
+    const [model, wasm] = await Promise.all(Object.keys(BIG_FILES).map((path) => bigAsset(path, controller)));
     const u = (f) => new URL("vendor/ort/" + f, location.href).href;
     ort.env.wasm.wasmPaths = { mjs: u("ort-wasm-simd-threaded.mjs"), wasm: u("ort-wasm-simd-threaded.wasm") }; ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = wasm;
     session = await ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ["wasm"] });
@@ -85,7 +113,7 @@ async function loadModelOnce() {
     $("btn-snap").disabled = !stream;
     if (stream) setStatus("Model ready. Point the camera at one item and tap Classify frame.");
     if (pending) { const n = pending; pending = null; classify(n); }
-  } catch (e) { console.error(e); $("bar").hidden = true; $("dl").hidden = true; setStatus("Could not load the model (" + e.message + "). Check your connection, then tap Retry.", true); $("btn-model-retry").hidden = false; }
+  } catch (e) { controller.abort(e); console.error(e); $("bar").hidden = true; $("dl").hidden = true; setStatus("Could not load the model (" + e.message + "). Check your connection, then tap Retry.", true); $("btn-model-retry").hidden = false; }
 }
 
 // ---------- state helpers ----------
@@ -388,8 +416,9 @@ async function retryAll() {
   } catch (e) { console.warn("offline update retry", e); }
   if (!rules) await boot(); else if (!session) await loadModel();
   else if ("caches" in window) {
-    try { await Promise.all(Object.keys(BIG_FILES).map(bigAsset)); }
-    catch (e) { console.warn("offline binary recovery", e); }
+    const controller = new AbortController();
+    try { await Promise.all(Object.keys(BIG_FILES).map((path) => bigAsset(path, controller))); }
+    catch (e) { controller.abort(e); console.warn("offline binary recovery", e); }
     finally { $("bar").hidden = true; $("dl").hidden = true; }
   }
   return checkOffline();
