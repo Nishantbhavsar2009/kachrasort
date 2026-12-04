@@ -14,7 +14,8 @@ India's Solid Waste Management Rules, 2026 ask every household to separate waste
 1. Open the site. Tap **Try it: a battery photo** (a held-out test photo). The card says **Special care waste**.
 2. Read **Why this answer** under it: the model's top 3 guesses with their scores, the rule step ("Battery -> rules.json maps it to Special care waste"), and how many milliseconds it took on this device.
 3. Tap the **diaper** or **toothbrush** sample: the app gives a safety checklist instead of a bin, on purpose.
-4. Open **Model card** for the held-out confusion matrix and per-class table.
+4. Type **tablet strip** (or *CFL bulb*, *diaper*) in **Can't photograph it?**: items the model has no class for get their stream from a keyword list in `rules.json`, clearly labelled "not the AI model".
+5. Open **Model card** for the held-out confusion matrix and per-class table.
 
 ## How the AI works
 Photo -> centre crop to 224 x 224 -> **MobileNetV3-Large fine-tuned on 10 waste classes** (16.8 MB ONNX) running in **ONNX Runtime Web (WASM) inside the browser** -> temperature-scaled probabilities -> if the top score is under the validation-chosen 0.63 bar the answer is **"Not sure"** and no stream is suggested -> otherwise `public/rules.json` maps the class to a stream -> a safety check is shown on every result. Downloads for on-device inference; offline use is available after the offline-ready indicator, while browser storage is retained. There is no backend; photos never leave the browser.
@@ -30,12 +31,14 @@ Photo -> centre crop to 224 x 224 -> **MobileNetV3-Large fine-tuned on 10 waste 
 ## What it cannot do
 A browser-only prototype for **10 dataset classes**: battery, biological, cardboard, clothes, glass, metal, paper, plastic, shoes and mixed “trash”. Camera frames, uploads or bundled samples are classified locally with ONNX Runtime Web (WASM). The app maps biological to wet, seven material classes to dry, and batteries to special-care handover using a simplified Indian waste-guidance framework.
 
-**Sanitary waste, medicines, bulbs and general e-waste are manual checks, not recognised model classes.** They can be confidently misclassified as an ordinary material. Every result therefore carries a safety check. Mixed “trash” and low-confidence results give a checklist with no categorical stream; the checklist is not proof that an item was recognised safely. Guidance does not certify recyclability or local collection acceptance.
+**Sanitary waste, medicines, bulbs and general e-waste are manual checks, not recognised model classes.** The typed lookup covers them by name only: a fixed keyword list (whole words; the safer stream wins when a phrase names a hazard and a material; unknown names get the checklist). It does not see the item. They can be confidently misclassified as an ordinary material. Every result therefore carries a safety check. Mixed “trash” and low-confidence results give a checklist with no categorical stream; the checklist is not proof that an item was recognised safely. Guidance does not certify recyclability or local collection acceptance.
 
 ## Deployment status
 The live site is deployed from this repository's `master` branch with `vercel --prod --yes` (static files in `public/`). On 2 December 2026 the live site was checked against the latest commit: its files match and it serves service-worker shell `kachrasort-v14` (redeployed the same night after an accessibility/performance pass; the 15-test browser suite passed on the live URL). Earlier text in this README said review changes were "local and not deployed"; that is no longer true and was removed.
 
 Status on 3 December 2026: the round-4 fixes (`CODEX_CHANGES.md`, shell `kachrasort-v15`) were pushed to GitHub. The round-5 fixes (Retry restarts the model download at once; honest model-card wording about test-set reuse) use shell `kachrasort-v16` and were deployed with `vercel --prod --yes`; the browser suite was rerun against the live URL after that deploy (headless Chromium, not a real phone or Safari).
+
+Status on 4 December 2026: branch `ecc-pass-4dec` adds the typed lookup and readable practice-log history (shell `kachrasort-v17`). It was tested locally only and is **not deployed**; the live site still serves `kachrasort-v16` until the owner merges and deploys.
 
 ---
 
