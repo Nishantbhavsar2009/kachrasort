@@ -158,6 +158,18 @@ await t("camera permission denied: plain-language guidance, no camera controls l
   assert.match(await q.textContent("#status"), /permission was blocked/); assert.equal(await q.isVisible("#btn-snap"), false); assert.equal(await q.isVisible("#live"), false);
   assert.equal((await q.textContent("#btn-cam")).trim(), "Start camera"); await b2.close();
 });
+await t("typed lookup: items the model cannot see get a stream (not the AI), unknown text gets the checklist, nothing is logged", async () => {
+  await p.evaluate(() => localStorage.clear());
+  for (const [q, want] of [["tablet strip", "Special care waste"], ["used diaper", "Sanitary waste"], ["CFL bulb", "Special care waste"], ["banana peel", "Wet waste"]]) {
+    await p.fill("#lookup-q", q); await p.press("#lookup-q", "Enter"); await waitResult();
+    assert.equal((await p.textContent("#binname")).trim(), want, q);
+    assert.match(await p.textContent("#conf"), /not the AI model/); assert.equal(await visible("#ask"), false); assert.equal(await visible("#why"), false);
+  }
+  await p.fill("#lookup-q", "mystery object"); await p.click("#lookup button[type=submit]"); await waitResult();
+  assert.equal((await p.textContent("#binname")).trim(), "Check before binning"); assert.match(await p.textContent("#tip"), /SANITARY/);
+  assert.equal(await p.evaluate(() => localStorage.getItem("kachrasort.log2")), null);
+  await clickSample("battery_1.jpg"); assert.equal(await visible("#why"), true, "photo result after a lookup shows the why panel again");
+});
 await t("no console/page errors", async () => { const x = errs.filter((e) => !/ERR_INTERNET_DISCONNECTED|Failed to load resource|forced/.test(e)); assert.deepEqual(x, [], JSON.stringify(x).slice(0, 300)); });
 await p.goto(base); await p.waitForTimeout(1500); await clickSample("trash_2.jpg"); await p.screenshot({ path: process.env.SHOT || "/tmp/kachra_scan.png", fullPage: true });
 await b.close(); console.log(fails ? `${fails} FAILED` : "ALL PASSED"); process.exit(fails ? 1 : 0);

@@ -222,6 +222,36 @@ document.querySelectorAll(".askbtns button").forEach((b) => b.addEventListener("
   const h = loadLog(); h.push(entry); saveLog(h);
 }));
 
+// ---------- typed lookup: items the model has no class for (medicines, bulbs, diapers...) ----------
+// A fixed keyword list in rules.json, not the AI model. Whole words only (plural "s"/"es" allowed). When a phrase
+// names a sanitary or special-care item and an ordinary material, the safer stream wins.
+const LOOKUP_ORDER = ["sanitary", "special", "wet", "dry"];
+const words = (q) => String(q || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+function lookupItem(q) {
+  const t = words(q); if (!t.length || !rules || !Array.isArray(rules.items)) return null;
+  const same = (a, w) => a === w || a === w + "s" || a === w + "es";
+  const has = (w) => t.some((_, i) => w.every((x, j) => t[i + j] !== undefined && same(t[i + j], x)));
+  let best = null, bestRank = null;
+  for (const it of rules.items) for (const w of it.words) {
+    const ws = words(w); if (!ws.length || !has(ws)) continue;
+    const rank = [LOOKUP_ORDER.indexOf(it.stream), -w.length];
+    if (!bestRank || rank[0] < bestRank[0] || (rank[0] === bestRank[0] && rank[1] < bestRank[1])) { best = it; bestRank = rank; }
+  }
+  return best;
+}
+function showLookup(q) {
+  beginInput(); stopLive();
+  const it = lookupItem(q), check = rules.classes.trash, st = rules.streams[it ? it.stream : "check"];
+  $("result").hidden = false; $("why").hidden = true; $("ask").hidden = true; $("logged").hidden = true;
+  $("bincard").style.background = st.colour; setText("binname", st.name); setText("binsub", st.bin);
+  setText("itemname", it ? it.label : "\u201c" + String(q).trim().slice(0, 60) + "\u201d is not in the list");
+  setText("conf", "Looked up by name from KachraSort's rules list (not the AI model). Follow your local body's instructions.");
+  setText("tip", it ? it.tip : check.tip); setText("harm", (it && rules.classes[it.cls] || check).harm);   // the class harm when the item maps to a model class, else the sanitary/e-waste harm
+  $("safety").open = !it || it.stream === "sanitary" || it.stream === "special";
+  setStatus("Lookup: " + st.name + " (" + (it ? it.label : "not in the list") + ").");
+}
+$("lookup").addEventListener("submit", (e) => { e.preventDefault(); if (!rules) { setStatus("The rules are still loading. Try again in a moment.", true); return; } if (words($("lookup-q").value).length) showLookup($("lookup-q").value); });
+
 // ---------- input: camera / upload / samples ----------
 function stopLive() { clearInterval(liveTimer); liveTimer = null; $("live").checked = false; }
 function camUi(on) { $("btn-snap").hidden = !on; $("live-wrap").hidden = !on; $("btn-snap").disabled = !on || !session; $("btn-cam").textContent = on ? "Stop camera" : "Start camera"; }
@@ -301,7 +331,8 @@ function renderScore() {
   for (let i = judged.length - 1; i >= 0 && judged[i].outcome === "agree"; i--) streak++;
   setText("k-n", h.length); setText("k-prev", judged.length - ok); setText("k-streak", streak); setText("k-score", judged.length ? Math.round((100 * ok) / judged.length) + "%" : "-");
   const ul = $("history"); ul.replaceChildren();
-  h.slice(-10).reverse().forEach((x) => ul.append(el("li", { text: `${x.item}: you chose ${x.mine}, app suggested ${x.suggested} (${x.outcome})` })));
+  const name = (k) => (rules && rules.streams[k] ? rules.streams[k].name : k), said = { agree: "agreed", differ: "differed", disputed: "disputed" };
+  h.slice(-10).reverse().forEach((x) => ul.append(el("li", { text: `${x.item}: ${x.mine === "wrong" ? "you said the app was wrong;" : "you chose " + name(x.mine) + ","} app suggested ${name(x.suggested)} (${said[x.outcome] || x.outcome})` })));
 }
 $("btn-clear").addEventListener("click", () => { try { localStorage.removeItem("kachrasort.log2"); } catch {} renderScore(); });
 
@@ -309,7 +340,9 @@ $("btn-clear").addEventListener("click", () => { try { localStorage.removeItem("
 function renderRules() {
   const box = $("rules"); box.replaceChildren();
   Object.values(rules.streams).forEach((s) => box.append(el("div", { class: "rule", style: "border-color:" + s.colour }, [el("strong", { text: s.name + " - " + s.bin }), el("div", { text: s.rule })])));
-  box.append(el("p", { class: "muted small", text: rules.source })); setText("notcov", rules.not_covered);
+  box.append(el("p", { class: "muted small", text: rules.source }));
+  if (rules.items_note) box.append(el("p", { class: "muted small", text: rules.items_note + " Covered names: " + rules.items.map((x) => x.label).join(", ") + "." }));
+  setText("notcov", rules.not_covered);
 }
 function renderCard() {
   const c = card, box = $("card"), pct = (x) => (100 * x).toFixed(1) + "%"; box.replaceChildren();

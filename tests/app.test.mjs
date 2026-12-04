@@ -615,6 +615,7 @@ test("every lookup item names a real stream, a tip and at least one keyword", ()
   for (const it of realRules.items) {
     assert.ok(realRules.streams[it.stream] && it.stream !== "check", it.label);
     assert.ok(it.label && it.tip && Array.isArray(it.words) && it.words.length, it.label);
+    if (it.cls) assert.equal(realRules.classes[it.cls].stream, it.stream, it.label + " harm text comes from a class in the same stream");
   }
 });
 test("a typed lookup shows the stream, says it is not the AI model, and cannot be logged as practice", () => {
@@ -626,6 +627,7 @@ test("a typed lookup shows the stream, says it is not the AI model, and cannot b
   assert.match(h.element("conf").textContent, /not the AI model/i);
   assert.equal(h.element("why").hidden, true); assert.equal(h.element("ask").hidden, true);
   assert.match(h.element("status").textContent, /Special care waste/);
+  assert.equal(h.element("harm").textContent, realRules.classes.trash.harm);
   assert.equal(h.run("cur"), null);
   h.buttons[0].listeners.click();
   assert.equal(h.storage.get("kachrasort.log2"), undefined);
@@ -643,9 +645,9 @@ test("an unknown typed item gives the checklist, not a bin, and a new lookup inv
 test("practice-log history shows stream names instead of internal keys", () => {
   const h = lookupHarness();
   h.storage.set("kachrasort.log2", JSON.stringify([{ t: 1, item: "Battery", mine: "dry", suggested: "special", outcome: "differ" }, { t: 2, item: "Paper", mine: "wrong", suggested: "dry", outcome: "disputed" }]));
-  const items = []; h.element("history").append = (...x) => items.push(...x);
+  const items = []; h.element("history").append = (...x) => items.push(...x.map((e) => e.textContent));   // harness reuses one object per tag
   h.run("renderScore()");
   assert.equal(items.length, 2);
-  assert.match(items[1].textContent, /you chose Dry waste, app suggested Special care waste \(differed\)/);
-  assert.match(items[0].textContent, /you said the app was wrong; app suggested Dry waste/);
+  assert.match(items[1], /^Battery: you chose Dry waste, app suggested Special care waste \(differed\)$/);   // newest first
+  assert.match(items[0], /^Paper: you said the app was wrong; app suggested Dry waste \(disputed\)$/);
 });
