@@ -223,20 +223,28 @@ document.querySelectorAll(".askbtns button").forEach((b) => b.addEventListener("
 }));
 
 // ---------- typed lookup: items the model has no class for (medicines, bulbs, diapers...) ----------
-// A fixed keyword list in rules.json, not the AI model. Whole words only (plural "s"/"es" allowed). When a phrase
-// names a sanitary or special-care item and an ordinary material, the safer stream wins.
+// A fixed keyword list in rules.json, not the AI model. Whole words (plurals either way). Order of answers:
+// 1. a possibly hazardous word with no checked guidance (syringe, paint...) -> checklist;
+// 2. a sanitary or special-care word -> that stream (safer stream wins);
+// 3. wet/dry only when EVERY word is a known keyword or neutral word, and not both wet and dry -> otherwise checklist.
 const LOOKUP_ORDER = ["sanitary", "special", "wet", "dry"];
-const words = (q) => String(q || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+const words = (q) => String(q || "").normalize("NFKC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+const stem = (w) => w.length > 4 && w.endsWith("ies") ? w.slice(0, -3) + "y" : /(x|ch|sh)es$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w;
 function lookupItem(q) {
-  const t = words(q); if (!t.length || !rules || !Array.isArray(rules.items)) return null;
-  const same = (a, w) => a === w || a === w + "s" || a === w + "es";
-  const has = (w) => t.some((_, i) => w.every((x, j) => t[i + j] !== undefined && same(t[i + j], x)));
-  let best = null, bestRank = null;
+  const t = words(q).map(stem); if (!t.length || !rules || !Array.isArray(rules.items)) return null;
+  const starts = (phrase) => { const w = words(phrase).map(stem); return w.length ? t.map((_, i) => i).filter((i) => w.every((x, j) => t[i + j] === x)).map((i) => [i, w.length]) : []; };
+  const caution = rules.lookup_caution;
+  if (caution && caution.words.some((w) => starts(w).length)) return { ...caution, stream: "check", caution: true };
+  let best = null, bestRank = null; const covered = new Set(), found = new Set();
   for (const it of rules.items) for (const w of it.words) {
-    const ws = words(w); if (!ws.length || !has(ws)) continue;
+    const hits = starts(w); if (!hits.length) continue;
     const rank = [LOOKUP_ORDER.indexOf(it.stream), -w.length];
+    if (it.stream === "wet" || it.stream === "dry") { found.add(it.stream); hits.forEach(([i, n]) => { for (let k = i; k < i + n; k++) covered.add(k); }); }
     if (!bestRank || rank[0] < bestRank[0] || (rank[0] === bestRank[0] && rank[1] < bestRank[1])) { best = it; bestRank = rank; }
   }
+  if (!best || best.stream === "sanitary" || best.stream === "special") return best;
+  const neutral = new Set((rules.lookup_neutral || []).map(stem));
+  if (found.size > 1 || t.some((w, i) => !covered.has(i) && !neutral.has(w))) return null;   // unknown word or mixed wet+dry: checklist
   return best;
 }
 function showLookup(q) {
@@ -244,13 +252,18 @@ function showLookup(q) {
   const it = lookupItem(q), check = rules.classes.trash, st = rules.streams[it ? it.stream : "check"];
   $("result").hidden = false; $("why").hidden = true; $("ask").hidden = true; $("logged").hidden = true;
   $("bincard").style.background = st.colour; setText("binname", st.name); setText("binsub", st.bin);
-  setText("itemname", it ? it.label : "\u201c" + String(q).trim().slice(0, 60) + "\u201d is not in the list");
+  setText("itemname", it ? it.label : "\u201c" + Array.from(String(q).trim()).slice(0, 60).join("") + "\u201d is not in the list");
   setText("conf", "Looked up by name from KachraSort's rules list (not the AI model). Follow your local body's instructions.");
   setText("tip", it ? it.tip : check.tip); setText("harm", (it && rules.classes[it.cls] || check).harm);   // the class harm when the item maps to a model class, else the sanitary/e-waste harm
-  $("safety").open = !it || it.stream === "sanitary" || it.stream === "special";
+  $("safety").open = !it || it.stream !== "wet" && it.stream !== "dry";
   setStatus("Lookup: " + st.name + " (" + (it ? it.label : "not in the list") + ").");
 }
-$("lookup").addEventListener("submit", (e) => { e.preventDefault(); if (!rules) { setStatus("The rules are still loading. Try again in a moment.", true); return; } if (words($("lookup-q").value).length) showLookup($("lookup-q").value); });
+$("lookup").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!rules) { setStatus("The rules are still loading. Try again in a moment.", true); return; }
+  if (!words($("lookup-q").value).length) { setStatus("Type an item name to look it up, for example: tablet strip, CFL bulb, diaper.", true); return; }
+  showLookup($("lookup-q").value);
+});
 
 // ---------- input: camera / upload / samples ----------
 function stopLive() { clearInterval(liveTimer); liveTimer = null; $("live").checked = false; }

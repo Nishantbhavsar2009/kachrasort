@@ -160,7 +160,7 @@ await t("camera permission denied: plain-language guidance, no camera controls l
 });
 await t("typed lookup: items the model cannot see get a stream (not the AI), unknown text gets the checklist, nothing is logged", async () => {
   await p.evaluate(() => localStorage.clear());
-  for (const [q, want] of [["tablet strip", "Special care waste"], ["used diaper", "Sanitary waste"], ["CFL bulb", "Special care waste"], ["banana peel", "Wet waste"]]) {
+  for (const [q, want] of [["tablet strip", "Special care waste"], ["used diaper", "Sanitary waste"], ["CFL bulb", "Special care waste"], ["banana peel", "Wet waste"], ["pill bottle", "Special care waste"], ["paint tin", "Check before binning"], ["दवा", "Special care waste"], ["glasses", "Check before binning"]]) {
     await p.fill("#lookup-q", q); await p.press("#lookup-q", "Enter"); await waitResult();
     assert.equal((await p.textContent("#binname")).trim(), want, q);
     assert.match(await p.textContent("#conf"), /not the AI model/); assert.equal(await visible("#ask"), false); assert.equal(await visible("#why"), false);
@@ -168,6 +168,7 @@ await t("typed lookup: items the model cannot see get a stream (not the AI), unk
   await p.fill("#lookup-q", "mystery object"); await p.click("#lookup button[type=submit]"); await waitResult();
   assert.equal((await p.textContent("#binname")).trim(), "Check before binning"); assert.match(await p.textContent("#tip"), /SANITARY/);
   assert.equal(await p.evaluate(() => localStorage.getItem("kachrasort.log2")), null);
+  await p.fill("#lookup-q", "   "); await p.press("#lookup-q", "Enter"); assert.match(await p.textContent("#status"), /Type an item name/);
   await clickSample("battery_1.jpg"); assert.equal(await visible("#why"), true, "photo result after a lookup shows the why panel again");
 });
 await t("no console/page errors", async () => { const x = errs.filter((e) => !/ERR_INTERNET_DISCONNECTED|Failed to load resource|forced/.test(e)); assert.deepEqual(x, [], JSON.stringify(x).slice(0, 300)); });

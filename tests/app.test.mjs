@@ -652,10 +652,10 @@ test("a possibly hazardous name without checked guidance says so and opens the s
 });
 test("an unknown name is shown by characters, not UTF-16 units, capped at 60", () => {
   const h = lookupHarness();
-  h.element("lookup-q").value = "🙂".repeat(70);
+  h.element("lookup-q").value = "\u{1D49C}".repeat(70);   // a letter outside the BMP (two UTF-16 units each)
   h.element("lookup").listeners.submit({ preventDefault() {} });
   assert.equal(h.element("binname").textContent, "Check before binning");
-  assert.equal(Array.from(h.element("itemname").textContent).filter((c) => c === "🙂").length, 60);
+  assert.equal(Array.from(h.element("itemname").textContent).filter((c) => c === "\u{1D49C}").length, 60);
 });
 test("every lookup item names a real stream, a tip and at least one keyword", () => {
   assert.ok(Array.isArray(realRules.items) && realRules.items.length >= 10);
