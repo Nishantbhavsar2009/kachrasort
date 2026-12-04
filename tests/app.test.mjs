@@ -586,3 +586,66 @@ test("Retry aborts a stalled in-flight model download, restarts it, and the stal
   assert.equal(sessions, 1); assert.equal(h.element("btn-model-retry").hidden, true);
   assert.equal(timers.size, 0);
 });
+
+// ---------- typed item lookup (items the model has no class for) ----------
+const realRules = JSON.parse(fs.readFileSync(new URL("../public/rules.json", import.meta.url), "utf8"));
+function lookupHarness() { const h = harness(); h.context.realRules = realRules; h.run("rules = realRules;"); return h; }
+const streamOf = (h, q) => { h.context.q = q; return h.run("lookupItem(q)?.stream ?? null"); };
+test("lookup routes items the model cannot see to the stream rules.json already gives them", () => {
+  const h = lookupHarness();
+  const cases = { "diaper": "sanitary", "Used face MASK": "sanitary", "sanitary pads": "sanitary", "tissue": "sanitary",
+    "expired medicine": "special", "tablet strip": "special", "CFL bulb": "special", "tube light": "special", "tubelight": "special",
+    "old phone charger": "special", "earphones": "special", "AA batteries": "special", "power bank": "special",
+    "banana peel": "wet", "leftover food": "wet", "tea leaves": "wet",
+    "newspaper": "dry", "cardboard boxes": "dry", "plastic bottle": "dry", "broken glass": "dry", "old shoes": "dry", "tin can": "dry" };
+  for (const [q, want] of Object.entries(cases)) assert.equal(streamOf(h, q), want, q);
+});
+test("lookup prefers the safer stream when a phrase names a hazard and an ordinary material", () => {
+  const h = lookupHarness();
+  assert.equal(streamOf(h, "plastic toy with battery"), "special");
+  assert.equal(streamOf(h, "medicine in a plastic bottle"), "special");
+  assert.equal(streamOf(h, "diaper in a paper bag"), "sanitary");
+});
+test("lookup matches whole words only and returns null for empty or unknown text", () => {
+  const h = lookupHarness();
+  for (const q of ["", "   ", "spaceship", "masking tape", "padlock", "canteen"]) assert.equal(streamOf(h, q), null, JSON.stringify(q));
+});
+test("every lookup item names a real stream, a tip and at least one keyword", () => {
+  assert.ok(Array.isArray(realRules.items) && realRules.items.length >= 10);
+  for (const it of realRules.items) {
+    assert.ok(realRules.streams[it.stream] && it.stream !== "check", it.label);
+    assert.ok(it.label && it.tip && Array.isArray(it.words) && it.words.length, it.label);
+  }
+});
+test("a typed lookup shows the stream, says it is not the AI model, and cannot be logged as practice", () => {
+  const h = lookupHarness();
+  h.element("lookup-q").value = "medicine strip";
+  h.element("lookup").listeners.submit({ preventDefault() {} });
+  assert.equal(h.element("result").hidden, false);
+  assert.equal(h.element("binname").textContent, "Special care waste");
+  assert.match(h.element("conf").textContent, /not the AI model/i);
+  assert.equal(h.element("why").hidden, true); assert.equal(h.element("ask").hidden, true);
+  assert.match(h.element("status").textContent, /Special care waste/);
+  assert.equal(h.run("cur"), null);
+  h.buttons[0].listeners.click();
+  assert.equal(h.storage.get("kachrasort.log2"), undefined);
+});
+test("an unknown typed item gives the checklist, not a bin, and a new lookup invalidates queued photos", () => {
+  const h = lookupHarness();
+  h.run('pending = {generation: inputGeneration};');
+  h.element("lookup-q").value = "mystery object";
+  h.element("lookup").listeners.submit({ preventDefault() {} });
+  assert.equal(h.run("pending"), null);
+  assert.equal(h.element("binname").textContent, "Check before binning");
+  assert.match(h.element("tip").textContent, /SANITARY/);
+  assert.equal(h.element("safety").open, true);
+});
+test("practice-log history shows stream names instead of internal keys", () => {
+  const h = lookupHarness();
+  h.storage.set("kachrasort.log2", JSON.stringify([{ t: 1, item: "Battery", mine: "dry", suggested: "special", outcome: "differ" }, { t: 2, item: "Paper", mine: "wrong", suggested: "dry", outcome: "disputed" }]));
+  const items = []; h.element("history").append = (...x) => items.push(...x);
+  h.run("renderScore()");
+  assert.equal(items.length, 2);
+  assert.match(items[1].textContent, /you chose Dry waste, app suggested Special care waste \(differed\)/);
+  assert.match(items[0].textContent, /you said the app was wrong; app suggested Dry waste/);
+});
