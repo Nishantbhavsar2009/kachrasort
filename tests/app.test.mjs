@@ -610,6 +610,53 @@ test("lookup matches whole words only and returns null for empty or unknown text
   const h = lookupHarness();
   for (const q of ["", "   ", "spaceship", "masking tape", "padlock", "canteen"]) assert.equal(streamOf(h, q), null, JSON.stringify(q));
 });
+test("REVIEW 4 Dec HIGH: hazards next to an ordinary material never get a confident dry bin", () => {
+  const h = lookupHarness();
+  const special = ["pill bottle", "tablet in plastic strip", "ointment tube plastic", "antibiotic bottle", "tablet", "pills", "eye drops bottle"];
+  const checklist = ["used syringe in plastic bottle", "pesticide bottle", "paint tin", "razor blade tin", "thermometer glass", "needle", "lancet",
+    "inhaler", "injection vial", "aerosol can", "mercury", "insect spray bottle", "rat poison box", "acid bottle", "leftover food in plastic box"];
+  for (const q of special) assert.equal(streamOf(h, q), "special", q);
+  for (const q of checklist) assert.ok([null, "check"].includes(streamOf(h, q)), q + " -> " + streamOf(h, q));
+});
+test("REVIEW 4 Dec: plural handling works both ways and look-alike words do not match materials", () => {
+  const h = lookupHarness();
+  for (const [q, want] of [["tablet", "special"], ["tablets", "special"], ["battery", "special"], ["batteries", "special"], ["box", "dry"], ["boxes", "dry"], ["peels", "wet"]]) assert.equal(streamOf(h, q), want, q);
+  for (const q of ["paper napkin", "glasses", "spectacles", "ipad", "notepad", "plastic thing", "bottle of something"]) assert.equal(streamOf(h, q), null, q);
+});
+test("REVIEW 4 Dec MEDIUM: full-width and Hindi (Devanagari) input is normalised; unknown script text gets the checklist", () => {
+  const h = lookupHarness();
+  for (const [q, want] of [["ＭＥＤＩＣＩＮＥ", "special"], ["दवा", "special"], ["दवाई", "special"], ["बैटरी", "special"], ["डायपर", "sanitary"], ["पैड", "sanitary"], ["बल्ब", "special"]]) assert.equal(streamOf(h, q), want, q);
+  assert.equal(streamOf(h, "कचरा"), null);
+  h.element("lookup-q").value = "कचरा कुछ भी";
+  h.element("lookup").listeners.submit({ preventDefault() {} });
+  assert.equal(h.element("binname").textContent, "Check before binning");
+  assert.match(h.element("itemname").textContent, /कचरा कुछ भी/);
+});
+test("empty or whitespace lookup asks for an item name instead of doing nothing", () => {
+  const h = lookupHarness();
+  for (const v of ["", "   ", "!!!"]) {
+    h.element("status").textContent = ""; h.element("lookup-q").value = v;
+    h.element("lookup").listeners.submit({ preventDefault() {} });
+    assert.match(h.element("status").textContent, /Type an item name/, JSON.stringify(v));
+    assert.equal(h.element("result").hidden, true);
+  }
+});
+test("a possibly hazardous name without checked guidance says so and opens the safety check", () => {
+  const h = lookupHarness();
+  h.element("lookup-q").value = "used syringe";
+  h.element("lookup").listeners.submit({ preventDefault() {} });
+  assert.equal(h.element("binname").textContent, "Check before binning");
+  assert.match(h.element("itemname").textContent, /hazardous/i);
+  assert.match(h.element("tip").textContent, /Do not put it in the wet or dry bin/);
+  assert.equal(h.element("safety").open, true);
+});
+test("an unknown name is shown by characters, not UTF-16 units, capped at 60", () => {
+  const h = lookupHarness();
+  h.element("lookup-q").value = "🙂".repeat(70);
+  h.element("lookup").listeners.submit({ preventDefault() {} });
+  assert.equal(h.element("binname").textContent, "Check before binning");
+  assert.equal(Array.from(h.element("itemname").textContent).filter((c) => c === "🙂").length, 60);
+});
 test("every lookup item names a real stream, a tip and at least one keyword", () => {
   assert.ok(Array.isArray(realRules.items) && realRules.items.length >= 10);
   for (const it of realRules.items) {
